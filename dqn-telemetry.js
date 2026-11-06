@@ -96,7 +96,8 @@ function drawDqnQValues() {
     if (!dqn.model) return emptyMessage(chart, "Clique em \"Iniciar treino\" para criar a rede.");
     if (!playing) return emptyMessage(chart, "Aparece durante a partida.");
 
-    const q = dqnQValues(getInputs(getState()));
+    if (!dqn.stacked) return emptyMessage(chart, "Aparece depois da primeira decisão.");
+    const q = dqnQValues(dqn.stacked);
     let best = 0;
     q.forEach((value, i) => { if (value > q[best]) best = i; });
     const low = Math.min(0, ...q);

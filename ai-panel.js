@@ -75,10 +75,10 @@ function createPanel() {
                     <label for="ai-dqn-speed"><span>Velocidade sem turbo</span><span id="ai-dqn-speed-value"></span></label>
                     <input type="range" id="ai-dqn-speed" min="1" max="30" step="1">
                 </div>
-                <label class="ai-check"><input type="checkbox" id="ai-dqn-only-level"> Só a fase escolhida</label>
+                <label class="ai-check"><input type="checkbox" id="ai-dqn-only-level" checked> Só a fase escolhida</label>
                 <button type="button" id="ai-dqn-reset">Zerar rede</button>
                 <p class="ai-note" id="ai-dqn-status"></p>
-                <p class="ai-note">Aprende a cada passo, com recompensa. Sem "Só a fase escolhida", cada episódio sorteia uma das 8 fases. A arma especial (X) não é usada.</p>
+                <p class="ai-note">Aprende a cada passo, com recompensa. Desmarcando "Só a fase escolhida", cada episódio sorteia uma das 8 fases. A arma especial (X) não é usada.</p>
             </section>
 
             <section class="ai-section" data-modes="nn">
