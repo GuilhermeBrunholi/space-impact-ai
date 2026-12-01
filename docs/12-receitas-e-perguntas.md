@@ -31,9 +31,14 @@ andamento grava por cima).
 
 **Zerar treino** no painel apaga os dois arquivos. Faça backup antes.
 
+### Mudar o número de camadas escondidas
+
+Slider **Camadas escondidas** (1 a 8). Aumentar quase não muda como as naves jogam; diminuir corta as últimas camadas e
+recomeça a geração ([04](04-rede-neural.md#número-de-camadas-escondidas-configurável)). É salvo no treino.
+
 ### Mudar o número de neurônios escondidos
 
-Slider **Neurônios escondidos** (2 a 32). Aumentar não muda como as naves jogam; diminuir corta neurônios e recomeça a
+Slider **Neurônios por camada escondida** (2 a 32, vale para todas as camadas). Aumentar não muda como as naves jogam; diminuir corta neurônios e recomeça a
 geração ([04](04-rede-neural.md#número-de-neurônios-escondidos-configurável)). É salvo no treino.
 
 ### Adicionar um sensor novo
@@ -89,7 +94,7 @@ arquivos → **Treinar**. Passo a passo, limites e o que significam `loss` e `va
 | Parâmetro | Valor | Onde | Efeito de aumentar |
 |---|---|---|---|
 | `DEFAULT_HIDDEN_COUNT` | 6 (2 a 32 no painel) | `brain-nn.js` | mais capacidade; busca mais lenta |
-| `POPULATION_SIZE` | 30 | `evolution.js` | mais diversidade; geração mais lenta |
+| `POPULATION_SIZE` | 30 | `evolution.js` | mais diversidade; geração mais lenta (testável pelas configurações prontas do painel) |
 | `ELITE_COUNT` | 2 | `evolution.js` | menos risco de piorar; menos renovação |
 | `TOURNAMENT_SIZE` | 3 | `evolution.js` | pais melhores; menos diversidade |
 | `mutationRate` | 10% (painel) | `evolution.js` | explora mais; estraga mais o que funciona |

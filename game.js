@@ -2918,15 +2918,31 @@ function mainScreen() {
     mainCtx.drawImage(logo, 0, 0, 1190, 430, 100, 100, 640, 245);
 }
 
+// O jogo é uma simulação de 60 passos por segundo: os inimigos, tiros e a nave andam uma distância fixa POR PASSO
+// (this.x -= this.speedX), então num monitor de 120 ou 144 Hz tudo andaria 2 a 2,4 vezes mais rápido. O treino da IA
+// também roda a 60 passos/s (FRAME_MS, em ai.js). Por isso o jogo só avança quando passou um passo de tempo real:
+// em telas mais rápidas alguns frames da tela são pulados (o desenho anterior fica); em telas de 60 Hz nada muda.
+// Telas mais lentas que 60 Hz continuam rodando mais devagar (no máximo 1 passo por frame da tela).
+const GAME_STEP_MS = 1000 / 60;
+const STEP_TOLERANCE_MS = 1;   // um frame de 60 Hz mede 16,6 a 16,8 ms: sem folga, às vezes seria pulado
+let stepAccumulator = 0;       // tempo real que passou e ainda não virou passo do jogo
+let gameSteppedThisTick = false;   // o ai.js só decide quando o jogo deu um passo neste frame da tela
+
 function animate(timestamp) {
     let deltaTime =  timestamp - lastTime;
     lastTime = timestamp;
+    gameSteppedThisTick = false;
 
     if (isMainScreen) mainScreen();
     else if (!gamePause && !gameOver) {
-        mainCtx.clearRect(0, 0, mainCanvas.width, mainCanvas.height);
-        bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
-        currentLevel.update(deltaTime);
+        stepAccumulator = Math.min(stepAccumulator + deltaTime, GAME_STEP_MS * 2);   // aba escondida: não acumula atraso
+        if (stepAccumulator >= GAME_STEP_MS - STEP_TOLERANCE_MS) {
+            stepAccumulator = Math.max(0, stepAccumulator - GAME_STEP_MS);
+            gameSteppedThisTick = true;
+            mainCtx.clearRect(0, 0, mainCanvas.width, mainCanvas.height);
+            bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+            currentLevel.update(GAME_STEP_MS);
+        }
     }
     else {
         mainCtx.save();

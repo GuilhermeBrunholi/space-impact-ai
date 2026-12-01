@@ -388,18 +388,31 @@ function setHiddenCount(count) {
     count = Math.max(MIN_HIDDEN_COUNT, Math.min(MAX_HIDDEN_COUNT, Math.round(count)));
     const from = HIDDEN_COUNT;
     if (count === from) return;
+    convertNetworks(genome => resizeGenome(genome, from, count), count < from, () => { HIDDEN_COUNT = count; });
+}
 
-    const resize = genome => resizeGenome(genome, from, count);
+// Muda o número de camadas escondidas (painel). Aumentar quase não muda como as naves jogam (as camadas novas só
+// repassam o sinal); diminuir corta as últimas camadas, então a geração recomeça e a melhor nave perde a nota.
+function setHiddenLayers(count) {
+    count = Math.max(MIN_HIDDEN_LAYERS, Math.min(MAX_HIDDEN_LAYERS, Math.round(count)));
+    const from = HIDDEN_LAYERS;
+    if (count === from) return;
+    convertNetworks(genome => resizeLayers(genome, from, count), count < from, () => { HIDDEN_LAYERS = count; });
+}
+
+// Converte a rede atual, a população e a melhor nave com `resize`; `applyNewSize` troca a constante do tamanho.
+// `cuts`: a conversão corta partes da rede (as naves podem jogar diferente), então a geração recomeça.
+function convertNetworks(resize, cuts, applyNewSize) {
     const currentGenome = resize(networkToGenome(network));
     if (training.population) training.population.forEach(ind => { ind.genome = resize(ind.genome); });
     if (training.bestEver) {
         training.bestEver.genome = resize(training.bestEver.genome);
-        if (count < from) training.bestEver.fitness = -Infinity;
+        if (cuts) training.bestEver.fitness = -Infinity;
     }
-    HIDDEN_COUNT = count;
+    applyNewSize();
     network = genomeToNetwork(currentGenome);
 
-    if (training.population && count < from) {
+    if (training.population && cuts) {
         training.index = 0;
         training.generationMs = 0;
         training.actionFrames = {};
@@ -410,6 +423,40 @@ function setHiddenCount(count) {
         network = genomeToNetwork(training.population[training.index].genome);
     }
     if (training.population) saveTraining();
+}
+
+// ── Configurações prontas (painel) ──
+// Servem para comparar o desempenho do treino com redes e populações diferentes. Cada uma recomeça o treino do zero:
+// só assim dá para comparar de forma justa (treinar a mesma coisa pelo mesmo número de gerações). A mutação é a mesma
+// em todas, para a única diferença ser o tamanho da rede e da população. Os valores são pontos de partida para
+// testar, não resultados medidos.
+const TRAINING_PRESETS = [
+    { id: "original", name: "Original: 1 camada × 6 neurônios", layers: 1, hidden: 6, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
+    { id: "2x6", name: "2 camadas × 6 neurônios", layers: 2, hidden: 6, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
+    { id: "4x6", name: "4 camadas × 6 neurônios", layers: 4, hidden: 6, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
+    { id: "4x16", name: "4 camadas × 16 neurônios", layers: 4, hidden: 16, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
+    { id: "1x6-pop90", name: "1 camada × 6 neurônios, população de 90", layers: 1, hidden: 6, population: 90, mutationRate: 0.1, mutationStrength: 0.5 },
+];
+
+function describePreset(preset) {
+    const weights = preset.hidden * (INPUT_COUNT + 1) + (preset.layers - 1) * preset.hidden * (preset.hidden + 1) + OUTPUT_COUNT * (preset.hidden + 1);
+    return `${preset.layers} camada(s) escondida(s) de ${preset.hidden} neurônios (${weights} pesos), ${preset.population} naves por geração, `
+        + `mutação ${Math.round(preset.mutationRate * 100)}% com força ${preset.mutationStrength}.`;
+}
+
+// Zera o treino e troca o tamanho da rede, da população e a mutação. Não começa a treinar: é só apertar "Iniciar treino".
+function applyTrainingPreset(id) {
+    const preset = TRAINING_PRESETS.find(p => p.id === id);
+    if (!preset) return null;
+
+    resetTraining();
+    HIDDEN_LAYERS = preset.layers;
+    HIDDEN_COUNT = preset.hidden;
+    POPULATION_SIZE = preset.population;
+    mutationRate = preset.mutationRate;
+    mutationStrength = preset.mutationStrength;
+    network = createNetwork();
+    return preset;
 }
 
 function resetTraining() {
@@ -447,6 +494,7 @@ function trainingSnapshot() {
         fitnessVersion: FITNESS_VERSION,
         weightLimit: WEIGHT_LIMIT,
         hiddenCount: HIDDEN_COUNT,
+        hiddenLayers: HIDDEN_LAYERS,
         actionWeights: actionWeights,
         generation: training.generation,
         genomes: training.population.map(ind => ind.genome),
@@ -460,7 +508,10 @@ function trainingSnapshot() {
 function applySnapshot(saved) {
     HIDDEN_COUNT = saved.hiddenCount || DEFAULT_HIDDEN_COUNT;   // treinos antigos não guardavam: eram sempre 6
     training.generation = saved.generation;
-    training.population = saved.genomes.map(genome => ({ genome: upgradeGenome(genome), fitness: 0 }));
+    POPULATION_SIZE = saved.genomes.length;   // o tamanho da população é o de quem foi salvo
+    HIDDEN_LAYERS = saved.hiddenLayers || 1;   // treinos antigos não guardavam: tinham uma camada escondida só
+    const isLegacy = !saved.hiddenLayers;   // sem o campo, o genoma pode ter menos entradas ou saídas que o atual
+    training.population = saved.genomes.map(genome => ({ genome: isLegacy ? upgradeGenome(genome) : genome, fitness: 0 }));
 
     if (saved.weightLimit !== WEIGHT_LIMIT) {
         // treino de antes do limite de pesos: reescala todas as redes e, em metade da população,
@@ -472,7 +523,7 @@ function applySnapshot(saved) {
     training.lastScores = saved.lastScores || [];
     training.levelRecords = saved.levelRecords || [];
     if (saved.actionWeights) Object.assign(actionWeights, saved.actionWeights);   // as redes treinaram com estes pesos
-    if (training.bestEver) training.bestEver.genome = upgradeGenome(training.bestEver.genome);
+    if (training.bestEver) training.bestEver.genome = isLegacy ? upgradeGenome(training.bestEver.genome) : training.bestEver.genome;
     if (training.bestEver && saved.weightLimit !== WEIGHT_LIMIT) {
         training.bestEver.genome = repairGenome(training.bestEver.genome, false);
     }
@@ -493,6 +544,9 @@ function applySnapshot(saved) {
         training.history = [];
         training.lastScores = [];
     }
+
+    // a rede de teste criada ao abrir a página tem o tamanho padrão: refaz com o tamanho do treino carregado
+    network = createNetwork();
 }
 
 async function saveTraining() {

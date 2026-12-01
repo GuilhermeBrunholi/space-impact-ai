@@ -368,19 +368,25 @@ function drawEnds() {
     });
 }
 
-// O diagrama da rede: entradas à esquerda, camada escondida no meio, saídas à direita
+// O diagrama da rede: entradas à esquerda, as camadas escondidas no meio, saídas à direita
 function drawNetwork() {
     const chart = prepareCanvas("tl-network");
     const { ctx, width, height } = chart;
 
     const playing = !isMainScreen && currentLevel && currentLevel.player;
     const inputs = playing ? getInputs(getState()) : new Array(INPUT_COUNT).fill(0);
-    const hidden = runLayer(inputs, network.hidden);
+    const hiddenValues = [];   // o valor de cada neurônio, camada por camada
+    network.hidden.reduce((values, layer) => {
+        const next = runLayer(values, layer);
+        hiddenValues.push(next);
+        return next;
+    }, inputs);
     const outputs = predict(network, inputs);   // já inclui o peso de cada tecla
 
+    const gap = (width - 270) / (hiddenValues.length + 1);   // espaço entre as colunas, de x = 150 (entradas) até x = width − 120 (saídas)
     const columns = [
         { x: 150, values: inputs, labels: INPUT_LABELS },
-        { x: width / 2, values: hidden, labels: null },
+        ...hiddenValues.map((values, l) => ({ x: 150 + gap * (l + 1), values: values, labels: null })),
         { x: width - 120, values: outputs, labels: ACTION_KEYS.map(key => ACTION_LABELS[key]) },
     ];
     const pad = 14;
@@ -390,7 +396,7 @@ function drawNetwork() {
     });
 
     // linhas: uma por peso
-    const layers = [network.hidden, network.output];
+    const layers = [...network.hidden, network.output];
     const maxWeight = Math.max(...layers.flat().flatMap(n => n.weights.map(Math.abs))) || 1;
     layers.forEach((layer, l) => {
         const from = columns[l];
@@ -414,7 +420,7 @@ function drawNetwork() {
     // bolinhas: o valor de cada neurônio agora
     columns.forEach((column, c) => {
         column.values.forEach((value, i) => {
-            const isOutput = c === 2;
+            const isOutput = c === columns.length - 1;
             const pressed = isOutput && value > pressThreshold;
             ctx.fillStyle = pressed ? telemetryColors.hot : mixColor(telemetryColors.bg, telemetryColors.lcd, value);
             ctx.strokeStyle = telemetryColors.line;

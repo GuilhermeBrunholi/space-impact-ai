@@ -170,7 +170,12 @@ function getInputs(state) {
     ];
 }
 
-// ── Rede neural: 11 entradas → 6 neurônios escondidos → 6 saídas ──
+// ── Rede neural: 21 entradas → 4 camadas escondidas de 6 neurônios → 6 saídas ──
+
+const DEFAULT_HIDDEN_LAYERS = 4;
+const MIN_HIDDEN_LAYERS = 1;
+const MAX_HIDDEN_LAYERS = 8;
+let HIDDEN_LAYERS = DEFAULT_HIDDEN_LAYERS;   // quantas camadas escondidas (todas com HIDDEN_COUNT neurônios); ajustável no painel (setHiddenLayers, em training.js); salvo junto com o treino
 
 const DEFAULT_HIDDEN_COUNT = 6;
 const MIN_HIDDEN_COUNT = 2;
@@ -222,8 +227,11 @@ function createLayer(inputCount, neuronCount) {
 
 function createNetwork() {
     return {
-        hidden: createLayer(INPUT_COUNT, HIDDEN_COUNT),   // neurônios × (21 pesos + 1 bias)
-        output: createLayer(HIDDEN_COUNT, OUTPUT_COUNT),  // 6 neurônios × (neurônios escondidos + 1 bias)
+        hidden: [
+            createLayer(INPUT_COUNT, HIDDEN_COUNT),   // camada 1: neurônios × (21 pesos + 1 bias)
+            ...Array.from({ length: HIDDEN_LAYERS - 1 }, () => createLayer(HIDDEN_COUNT, HIDDEN_COUNT)),   // camadas 2..n: neurônios × (neurônios da anterior + 1 bias)
+        ],
+        output: createLayer(HIDDEN_COUNT, OUTPUT_COUNT),  // 6 neurônios × (neurônios da última escondida + 1 bias)
     };
 }
 
@@ -232,10 +240,10 @@ function runLayer(inputs, layer) {
     return layer.map(n => sigmoid(neuron(inputs, n.weights, n.bias)));
 }
 
-// A conta completa: entradas → camada escondida → camada de saída (com o peso de cada tecla)
+// A conta completa: entradas → cada camada escondida em sequência → camada de saída (com o peso de cada tecla)
 function predict(network, inputs) {
-    const hidden = runLayer(inputs, network.hidden);
-    return network.output.map((n, i) => sigmoid(neuron(hidden, n.weights, n.bias) + actionWeights[ACTION_KEYS[i]]));
+    const last = network.hidden.reduce((values, layer) => runLayer(values, layer), inputs);
+    return network.output.map((n, i) => sigmoid(neuron(last, n.weights, n.bias) + actionWeights[ACTION_KEYS[i]]));
 }
 
 // O cérebro neural: mesmo papel do decide() das regras, mas sem nenhum if escrito à mão

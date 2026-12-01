@@ -65,12 +65,13 @@ clicar rápido em "Iniciar treino" poderia começar do zero e sobrescrever o tre
 {
   "fitnessVersion": 4,            // versão da fórmula da nota (ver 06 — Treino)
   "weightLimit": 4,               // limite de pesos com que estas redes treinaram (ver 05)
-  "hiddenCount": 6,               // neurônios escondidos (ver 04); ausente = 6
+  "hiddenCount": 6,               // neurônios por camada escondida (ver 04); ausente = 6
+  "hiddenLayers": 4,              // camadas escondidas (ver 04); ausente = 1
   "actionWeights": { "up": 0, "down": 0, "left": -3, "right": -3, "fire": 2, "special": -8 },
   "generation": 26,               // próxima geração a jogar
-  "genomes": [[…162 números…], …],          // as 30 redes da população atual (ainda sem nota)
+  "genomes": [[…300 números…], …],          // as 30 redes da população atual (ainda sem nota)
   "bestEver": {
-    "genome": […162 números…],
+    "genome": […300 números…],
     "fitness": 4.23,              // nota (0 a 8) medida pelos recordes atuais
     "points": 5612,               // soma dos pontos crus
     "generation": 5,
@@ -96,7 +97,7 @@ O arquivo cresce ~1 KB por geração de histórico (~140 KB com 40 gerações). 
 atual recomeça da primeira nave.
 
 `best-network.json` guarda só o `bestEver` (genoma, nota, fases). Para obter a rede em formato legível
-(`{ hidden: […], output: […] }`), use o botão **Copiar melhor**.
+(`{ hidden: [[…], […], […], […]], output: […] }`), use o botão **Copiar melhor**.
 
 ## Compatibilidade com treinos antigos
 
@@ -108,6 +109,7 @@ atual recomeça da primeira nave.
 | Sem `weightLimit` (ou diferente de 4) | `repairGenome()`: reescala todas as redes e revive saídas travadas em metade da população; o `bestEver` só é reescalado ([05](05-neuroevolucao.md#conserto-de-redes-saturadas--repairgenome)) |
 | `fitnessVersion` diferente | mantém os pesos; recria os recordes a partir da melhor nave e do histórico; zera o histórico e as notas da última geração; uma `bestEver` sem `levelBoss` perde a nota (`-Infinity`) |
 | Sem `hiddenCount` | 6 neurônios escondidos |
+| Sem `hiddenLayers` | 1 camada escondida; `upgradeGenome(genome)` ajusta entradas e saídas ([04](04-rede-neural.md#número-de-camadas-escondidas-configurável)) |
 | Sem `actionWeights` | usa os pesos de tecla padrão |
 | Sem `lastScores` / `levelRecords` | começa vazio |
 

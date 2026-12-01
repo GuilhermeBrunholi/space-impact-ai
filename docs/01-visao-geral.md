@@ -27,7 +27,7 @@ problema de **aprendizado por reforço**.
 
 | Pergunta | Resposta |
 |---|---|
-| Que cérebro? | **Perceptron multicamadas**: rede neural *feedforward* (a informação só anda para frente), uma camada escondida, ativação sigmoide — 19 → 6 → 6, 162 pesos |
+| Que cérebro? | **Perceptron multicamadas**: rede neural *feedforward* (a informação só anda para frente), quatro camadas escondidas, ativação sigmoide — 21 → 6 → 6 → 6 → 6 → 6, 300 pesos |
 | Como aprende? | **Algoritmo genético** (computação evolutiva): população de 30, torneio, cruzamento, mutação, elitismo |
 | Que problema? | **Aprendizado por reforço**: não há gabarito de qual tecla era a certa, só uma recompensa no fim (os pontos). Resolvido por **busca direta da política**: testa cérebros inteiros e fica com os que pontuam mais |
 | Que agente? | **Reativo e determinístico**: decide só pelo que vê no frame atual, sem memória, sempre igual para a mesma situação |
@@ -50,7 +50,7 @@ Inteligência artificial
 O que ela **não** é:
 
 - **Não é supervisionada:** ninguém mostrou exemplos de jogada certa, por isso não há *backpropagation*.
-- **Não é deep learning:** a rede é rasa (uma camada escondida com 6 neurônios); redes profundas têm muitas camadas e
+- **Não é deep learning:** a rede é rasa (quatro camadas escondidas com 6 neurônios cada); redes profundas têm muitas camadas e
   milhares ou milhões de pesos.
 - **Não é IA generativa:** não gera texto nem imagem como o ChatGPT ou o Claude; transforma 21 números em 6 teclas.
 - **Não é aprendizado por reforço "clássico":** Q-learning, DQN e PPO aprendem a cada jogada, com gradiente; a
@@ -59,7 +59,7 @@ O que ela **não** é:
 | Tipo | Aprende sozinho? | Precisa de gabarito? | Tamanho típico | Exemplo |
 |---|---|---|---|---|
 | Sistema de regras | não | não | alguns `if` | `brain-rules.js` |
-| **Neuroevolução (este projeto)** | sim | não, só a nota | 162 pesos | `brain-nn.js` + `evolution.js` |
+| **Neuroevolução (este projeto)** | sim | não, só a nota | 300 pesos | `brain-nn.js` + `evolution.js` |
 | Reforço com gradiente | sim | não, só a recompensa | milhares a milhões | DQN jogando Atari |
 | Supervisionado | sim | sim | milhares a milhões | reconhecer dígitos escritos à mão |
 | IA generativa (LLM) | sim | sim, prever a próxima palavra | bilhões | ChatGPT, Claude |
@@ -79,7 +79,7 @@ arquivo — por exemplo, envolvendo `Level.prototype.playerDead` para descobrir 
 
 ## O ciclo de um frame
 
-O jogo roda a 60 quadros por segundo com `requestAnimationFrame`. Existem **dois loops** na página:
+O jogo é uma simulação de **60 passos por segundo**, movida por `requestAnimationFrame`. Existem **dois loops** na página:
 
 ```mermaid
 sequenceDiagram
@@ -93,10 +93,32 @@ sequenceDiagram
     Note over Jogo,IA: as teclas escolhidas no frame N movem a nave no frame N+1
 ```
 
-- `animate()` (do jogo) atualiza e desenha a fase uma vez por quadro da tela.
-- `aiLoop()` (da IA) roda logo depois e decide as teclas do próximo frame.
+- `animate()` (do jogo) atualiza e desenha a fase uma vez por passo (ver [monitores acima de 60 Hz](#monitores-acima-de-60-hz)).
+- `aiLoop()` (da IA) roda logo depois e decide as teclas do próximo frame, só nos quadros em que o jogo deu um passo.
 - Durante o **treino**, `aiLoop()` chama `runTrainingFrame()`, que roda **vários frames do jogo por quadro da tela**
   (o jogo acelerado). Ver [06 — Treino](06-treino.md#velocidade-e-turbo).
+
+### Monitores acima de 60 Hz
+
+O jogo original move inimigos, tiros e a nave uma distância fixa **por passo** (`this.x -= this.speedX`), então num
+monitor de 120 ou 144 Hz tudo andava 2 a 2,4 vezes mais rápido. E a IA treina a 60 passos por segundo (`FRAME_MS`,
+em `ai.js`): numa tela rápida ela jogaria um jogo diferente do que aprendeu, e as contagens em frames (cooldown de
+tiro, `REACTION_DELAY`, `DANGER_HORIZON`) valeriam menos tempo.
+
+Por isso o `animate()` ganhou um acumulador de tempo: só avança a fase quando passou 1/60 s de tempo real
+(`GAME_STEP_MS`), sempre com `deltaTime` fixo, e marca `gameSteppedThisTick`. O `aiLoop()` só decide nesses quadros.
+Nos outros, a tela só repete o desenho anterior.
+
+| Monitor | Passos do jogo por segundo |
+|---|---|
+| 60 Hz | 60 (nada muda) |
+| 75, 90, 120, 144, 165, 240 Hz | 60 (simulado: 60,0 a 60,1) |
+| 50 Hz | 50 (no máximo 1 passo por quadro: telas mais lentas rodam o jogo mais devagar) |
+| 30 Hz | 30 |
+
+O treino não depende disto: ele já roda passos de `FRAME_MS` fixos. A folga de 1 ms (`STEP_TOLERANCE_MS`) evita que
+um quadro de 60 Hz, que mede 16,6 a 16,8 ms, seja pulado por pouco. Uma aba escondida não acumula atraso (o
+acumulador tem teto de 2 passos).
 
 ## Quem controla a nave
 

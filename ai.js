@@ -68,7 +68,7 @@ function getState() {
 
 // ✋ Atuadores
 // O tempo é contado em frames do jogo, e não no relógio: no treino acelerado, 10 frames passam num piscar de olhos
-const FRAME_MS = 1000 / 60;
+const FRAME_MS = GAME_STEP_MS;   // 1000 / 60, definido no game.js: o jogo roda a 60 passos por segundo em qualquer monitor
 let fireCooldown = 200;   // ms entre tiros, ritmo de um humano apertando rápido (ajustável no painel)
 let specialCooldown = 1000;   // ms entre armas especiais, para a rede não gastar tudo num instante
 let aiFrame = 0;
@@ -139,7 +139,8 @@ function aiStep() {
 
 // 🔁 Loop: a cada frame da tela, um passo (jogo normal) ou vários (treino acelerado)
 function aiLoop() {
-    const gameRunning = !isMainScreen && !gameOver && !gamePause;
+    // só age quando o jogo deu um passo neste frame da tela (em monitores acima de 60 Hz alguns frames são pulados)
+    const gameRunning = !isMainScreen && !gameOver && !gamePause && gameSteppedThisTick;
 
     if (brainMode !== "human" && gameRunning) {
         if (training.active) 

@@ -226,8 +226,9 @@ Esta pasta explica **tudo** o que foi construído em cima do jogo original para 
 para jogar Space Impact: dos sensores até a evolução das redes neurais, o treino, a telemetria e as decisões tomadas
 pelo caminho (inclusive os erros e como foram descobertos).
 
-O jogo em si (`game.js`, `style.css`, imagens) é o projeto original. A única mudança no `game.js` são duas variáveis
-(`shotFiredThisFrame`, `specialFiredThisFrame`) que a gravação de partidas usa; o resto da IA vive em arquivos próprios
+O jogo em si (`game.js`, `style.css`, imagens) é o projeto original. As únicas mudanças no `game.js` são duas variáveis
+(`shotFiredThisFrame`, `specialFiredThisFrame`) que a gravação de partidas usa e o limitador de 60 passos por segundo
+(`GAME_STEP_MS`, para monitores acima de 60 Hz); o resto da IA vive em arquivos próprios
 que leem e controlam o jogo "por fora".
 
 ## Versão em HTML
@@ -279,7 +280,7 @@ flowchart LR
 1. **Sensores** — a cada frame, o estado do jogo vira **21 números entre 0 e 1** (altura e posição da nave,
    tiro e inimigo mais próximos, munição especial, espaço livre acima e abaixo, item coletável mais próximo e
    perigo iminente de tiros e inimigos, teto e chão à frente).
-2. **Rede neural** — 21 entradas → 6 neurônios escondidos → **6 saídas** (cima, baixo, esquerda, direita, tiro,
+2. **Rede neural** — 21 entradas → 4 × 6 neurônios escondidos (4 camadas) → **6 saídas** (cima, baixo, esquerda, direita, tiro,
    especial). Saída acima do limite = tecla apertada.
 3. **Neuroevolução** — 30 redes jogam; as melhores são copiadas, cruzadas e mutadas para formar a próxima geração.
    Ninguém escreve regras: o comportamento surge da seleção.
@@ -339,7 +340,7 @@ problema de **aprendizado por reforço**.
 
 | Pergunta | Resposta |
 |---|---|
-| Que cérebro? | **Perceptron multicamadas**: rede neural *feedforward* (a informação só anda para frente), uma camada escondida, ativação sigmoide — 19 → 6 → 6, 162 pesos |
+| Que cérebro? | **Perceptron multicamadas**: rede neural *feedforward* (a informação só anda para frente), quatro camadas escondidas, ativação sigmoide — 21 → 6 → 6 → 6 → 6 → 6, 300 pesos |
 | Como aprende? | **Algoritmo genético** (computação evolutiva): população de 30, torneio, cruzamento, mutação, elitismo |
 | Que problema? | **Aprendizado por reforço**: não há gabarito de qual tecla era a certa, só uma recompensa no fim (os pontos). Resolvido por **busca direta da política**: testa cérebros inteiros e fica com os que pontuam mais |
 | Que agente? | **Reativo e determinístico**: decide só pelo que vê no frame atual, sem memória, sempre igual para a mesma situação |
@@ -362,7 +363,7 @@ Inteligência artificial
 O que ela **não** é:
 
 - **Não é supervisionada:** ninguém mostrou exemplos de jogada certa, por isso não há *backpropagation*.
-- **Não é deep learning:** a rede é rasa (uma camada escondida com 6 neurônios); redes profundas têm muitas camadas e
+- **Não é deep learning:** a rede é rasa (quatro camadas escondidas com 6 neurônios cada); redes profundas têm muitas camadas e
   milhares ou milhões de pesos.
 - **Não é IA generativa:** não gera texto nem imagem como o ChatGPT ou o Claude; transforma 21 números em 6 teclas.
 - **Não é aprendizado por reforço "clássico":** Q-learning, DQN e PPO aprendem a cada jogada, com gradiente; a
@@ -371,7 +372,7 @@ O que ela **não** é:
 | Tipo | Aprende sozinho? | Precisa de gabarito? | Tamanho típico | Exemplo |
 |---|---|---|---|---|
 | Sistema de regras | não | não | alguns `if` | `brain-rules.js` |
-| **Neuroevolução (este projeto)** | sim | não, só a nota | 162 pesos | `brain-nn.js` + `evolution.js` |
+| **Neuroevolução (este projeto)** | sim | não, só a nota | 300 pesos | `brain-nn.js` + `evolution.js` |
 | Reforço com gradiente | sim | não, só a recompensa | milhares a milhões | DQN jogando Atari |
 | Supervisionado | sim | sim | milhares a milhões | reconhecer dígitos escritos à mão |
 | IA generativa (LLM) | sim | sim, prever a próxima palavra | bilhões | ChatGPT, Claude |
@@ -391,7 +392,7 @@ arquivo — por exemplo, envolvendo `Level.prototype.playerDead` para descobrir 
 
 ## O ciclo de um frame
 
-O jogo roda a 60 quadros por segundo com `requestAnimationFrame`. Existem **dois loops** na página:
+O jogo é uma simulação de **60 passos por segundo**, movida por `requestAnimationFrame`. Existem **dois loops** na página:
 
 ```mermaid
 sequenceDiagram
@@ -405,10 +406,32 @@ sequenceDiagram
     Note over Jogo,IA: as teclas escolhidas no frame N movem a nave no frame N+1
 ```
 
-- `animate()` (do jogo) atualiza e desenha a fase uma vez por quadro da tela.
-- `aiLoop()` (da IA) roda logo depois e decide as teclas do próximo frame.
+- `animate()` (do jogo) atualiza e desenha a fase uma vez por passo (ver [monitores acima de 60 Hz](#monitores-acima-de-60-hz)).
+- `aiLoop()` (da IA) roda logo depois e decide as teclas do próximo frame, só nos quadros em que o jogo deu um passo.
 - Durante o **treino**, `aiLoop()` chama `runTrainingFrame()`, que roda **vários frames do jogo por quadro da tela**
   (o jogo acelerado). Ver [06 — Treino](06-treino.md#velocidade-e-turbo).
+
+### Monitores acima de 60 Hz
+
+O jogo original move inimigos, tiros e a nave uma distância fixa **por passo** (`this.x -= this.speedX`), então num
+monitor de 120 ou 144 Hz tudo andava 2 a 2,4 vezes mais rápido. E a IA treina a 60 passos por segundo (`FRAME_MS`,
+em `ai.js`): numa tela rápida ela jogaria um jogo diferente do que aprendeu, e as contagens em frames (cooldown de
+tiro, `REACTION_DELAY`, `DANGER_HORIZON`) valeriam menos tempo.
+
+Por isso o `animate()` ganhou um acumulador de tempo: só avança a fase quando passou 1/60 s de tempo real
+(`GAME_STEP_MS`), sempre com `deltaTime` fixo, e marca `gameSteppedThisTick`. O `aiLoop()` só decide nesses quadros.
+Nos outros, a tela só repete o desenho anterior.
+
+| Monitor | Passos do jogo por segundo |
+|---|---|
+| 60 Hz | 60 (nada muda) |
+| 75, 90, 120, 144, 165, 240 Hz | 60 (simulado: 60,0 a 60,1) |
+| 50 Hz | 50 (no máximo 1 passo por quadro: telas mais lentas rodam o jogo mais devagar) |
+| 30 Hz | 30 |
+
+O treino não depende disto: ele já roda passos de `FRAME_MS` fixos. A folga de 1 ms (`STEP_TOLERANCE_MS`) evita que
+um quadro de 60 Hz, que mede 16,6 a 16,8 ms, seja pulado por pouco. Uma aba escondida não acumula atraso (o
+acumulador tem teto de 2 passos).
 
 ## Quem controla a nave
 
@@ -854,7 +877,7 @@ durante os estudos e foi mantida.
 A rede neural é o cérebro da Fase 2. Ela recebe os 21 números do `getInputs()` e devolve 6 números, um para cada
 tecla. Toda a rede é escrita à mão em `brain-nn.js`, sem bibliotecas, para dar para ver cada conta.
 
-## Formato: 19 → 6 → 6
+## Formato: 21 → 6 → 6 → 6 → 6 → 6
 
 ```mermaid
 flowchart LR
@@ -866,18 +889,28 @@ flowchart LR
         i15[Perigo tiro] & i16[Onde: tiro] & i17[Perigo inimigo] & i18[Onde: inimigo]
         i19[Teto à frente] & i20[Chão à frente]
     end
-    subgraph Escondida [6 neurônios escondidos]
+    subgraph Escondida1 [escondida 1: 6 neurônios]
         h0((h0)) & h1((h1)) & h2((h2)) & h3((h3)) & h4((h4)) & h5((h5))
+    end
+    subgraph Escondida2 [escondida 2: 6 neurônios]
+        g0((g0)) & g1((g1)) & g2((g2)) & g3((g3)) & g4((g4)) & g5((g5))
+    end
+    subgraph Escondida3 [escondida 3: 6 neurônios]
+        k0((k0)) & k1((k1)) & k2((k2)) & k3((k3)) & k4((k4)) & k5((k5))
+    end
+    subgraph Escondida4 [escondida 4: 6 neurônios]
+        m0((m0)) & m1((m1)) & m2((m2)) & m3((m3)) & m4((m4)) & m5((m5))
     end
     subgraph Saídas [6 saídas]
         o0[up] & o1[down] & o2[left] & o3[right] & o4[fire] & o5[special]
     end
-    Entradas --> Escondida --> Saídas
+    Entradas --> Escondida1 --> Escondida2 --> Escondida3 --> Escondida4 --> Saídas
 ```
 
-- **Camada escondida:** 6 neurônios (o padrão; ver [abaixo](#número-de-neurônios-escondidos-configurável)) × (21 pesos + 1 bias) = **132 números**.
+- **Escondida 1 (`network.hidden[0]`):** 6 neurônios (o padrão; ver [abaixo](#número-de-neurônios-escondidos-configurável)) × (21 pesos + 1 bias) = **132 números**.
+- **Escondidas 2, 3 e 4 (`network.hidden[1..3]`):** 6 neurônios × (6 pesos + 1 bias) = **42 números** cada, **126** no total. Todas têm o mesmo tamanho da primeira. O número de camadas é `HIDDEN_LAYERS` (padrão 4, de 1 a 8), em `brain-nn.js`, e se muda no painel ([abaixo](#número-de-camadas-escondidas-configurável)).
 - **Camada de saída:** 6 neurônios × (6 pesos + 1 bias) = **42 números**.
-- **Total: 174 números.** Esses 174 números *são* o cérebro: duas redes com os mesmos 174 números jogam igual.
+- **Total: 300 números.** Esses 300 números *são* o cérebro: duas redes com os mesmos 300 números jogam igual.
 
 "Totalmente conectada": cada neurônio de uma camada recebe **todas** as saídas da camada anterior.
 
@@ -921,9 +954,9 @@ sigmoide(0,5) = 0,62   →   0,62 > 0,5 (limite)  →  atira
 
 ```js
 function predict(network, inputs) {
-    const hidden = runLayer(inputs, network.hidden);
+    const last = network.hidden.reduce((values, layer) => runLayer(values, layer), inputs);
     return network.output.map((n, i) =>
-        sigmoid(neuron(hidden, n.weights, n.bias) + actionWeights[ACTION_KEYS[i]]));
+        sigmoid(neuron(last, n.weights, n.bias) + actionWeights[ACTION_KEYS[i]]));
 }
 function nnDecide(state, network) {
     const outputs = predict(network, getInputs(state));
@@ -960,7 +993,10 @@ porque os pesos *dentro* da rede é que preferem subir.
 ```js
 function randomWeight() { return Math.random() * 2 - 1; }   // entre −1 e 1
 function createNetwork() {
-    return { hidden: createLayer(11, 6), output: createLayer(6, 6) };
+    return {
+        hidden: [createLayer(21, 6), createLayer(6, 6), createLayer(6, 6), createLayer(6, 6)],   // HIDDEN_LAYERS = 4
+        output: createLayer(6, 6),
+    };
 }
 ```
 
@@ -983,10 +1019,11 @@ completo em [09 — Diário de decisões](09-diario-de-decisoes.md#a-nave-não-d
 
 ## A rede como lista: o genoma
 
-Para a evolução, a rede é "achatada" numa lista de 174 números (`networkToGenome`), nesta ordem:
+Para a evolução, a rede é "achatada" numa lista de 300 números (`networkToGenome`), nesta ordem:
 
 ```
-[ h0: w0..w20, bias ] [ h1: … ] … [ h5: … ]      ← 6 × 22 = 132 (camada escondida)
+[ h0: w0..w20, bias ] [ h1: … ] … [ h5: … ]      ← 6 × 22 = 132 (escondida 1)
+[ g0: w0..w5, bias ] [ g1: … ] … [ g5: … ]       ← 6 × 7  = 42  (escondida 2; iguais: escondidas 3 e 4)
 [ up: w0..w5, bias ] [ down: … ] … [ special: … ] ← 6 × 7  = 42 (camada de saída)
 ```
 
@@ -994,18 +1031,19 @@ Para a evolução, a rede é "achatada" numa lista de 174 números (`networkToGe
 
 ## Número de neurônios escondidos (configurável)
 
-O padrão é 6 (`DEFAULT_HIDDEN_COUNT`), mas o painel tem um slider **Neurônios escondidos** (2 a 32). O tamanho do genoma
-é `neurônios × 22 + 6 × (neurônios + 1)`: 174 com 6, 230 com 8, 342 com 12.
+O padrão é 6 (`DEFAULT_HIDDEN_COUNT`), mas o painel tem um slider **Neurônios por camada escondida** (2 a 32), que vale para todas as camadas. O tamanho do genoma
+é `N × 22 + 3 × N × (N + 1) + 6 × (N + 1)`: 300 com 6, 446 com 8, 810 com 12.
 
 | Neurônios | Genoma |
 |---|---|
-| 6 | 174 |
-| 8 | 230 |
-| 12 | 342 |
+| 6 | 300 |
+| 8 | 446 |
+| 12 | 810 |
 
 `setHiddenCount()` (`training.js`) converte **todas** as redes do treino de uma vez, com `resizeGenome()`:
 
-- **Aumentar:** os neurônios novos nascem aleatórios, mas com **peso 0 em todas as saídas**. A rede continua dando
+- **Aumentar:** os neurônios novos nascem aleatórios, mas com **peso 0 na camada seguinte** (os de cada camada escondida
+  não alimentam a próxima; os da última não alimentam a saída). A rede continua dando
   exatamente as mesmas saídas (conferido no navegador: 6 → 12 sem diferença), e a evolução ajusta os novos.
 - **Diminuir:** os últimos neurônios são cortados. A rede pode jogar diferente, então o painel pede confirmação, a
   geração recomeça e a melhor nave perde a nota (não é mais a rede que foi avaliada).
@@ -1013,6 +1051,26 @@ O padrão é 6 (`DEFAULT_HIDDEN_COUNT`), mas o painel tem um slider **Neurônios
 Mais neurônios dão mais capacidade, mas aumentam o espaço de busca: com 30 naves por geração a evolução pode andar
 mais devagar. O número vale ao soltar o slider e é salvo no treino (`hiddenCount`); treinos antigos, sem o campo,
 carregam como 6.
+
+## Número de camadas escondidas (configurável)
+
+O painel tem também o slider **Camadas escondidas** (1 a 8; padrão `DEFAULT_HIDDEN_LAYERS` = 4). Ele vale ao soltar e
+é salvo no treino (`hiddenLayers`). `setHiddenLayers()` (`training.js`) converte **todas** as redes do treino com
+`resizeLayers()`:
+
+- **Aumentar:** as camadas novas entram entre a última escondida e a saída como camadas **repassadoras**: cada
+  neurônio só repassa o de mesmo número da camada anterior (peso `WEIGHT_LIMIT` nele, 0 nos outros, bias
+  −`WEIGHT_LIMIT`/2). A rede joga **quase igual** (a sigmoide é aplicada de novo e o sinal fica um pouco mais
+  achatado; medido de 2 para 5 camadas: saídas com diferença de ~0,02) e a evolução ajusta o resto.
+- **Diminuir:** as últimas camadas são cortadas. A rede pode jogar diferente, então o painel pede confirmação, a
+  geração recomeça e a melhor nave perde a nota.
+
+O tamanho do genoma é `N × 22 + (C − 1) × N × (N + 1) + 6 × (N + 1)`, com `N` neurônios e `C` camadas: com 6
+neurônios, 174 com 1 camada, 216 com 2, 300 com 4 e 384 com 6. Mais camadas aumentam o espaço de busca, e com 30
+naves por geração a evolução pode ficar mais lenta.
+
+Ao carregar um treino salvo, o número de camadas **dele** vale (o slider acompanha); treinos sem o campo
+`hiddenLayers` têm 1 camada.
 
 ## Como a rede cresceu (e como treinos antigos são aproveitados)
 
@@ -1022,7 +1080,9 @@ carregam como 6.
 | 2 | 9 | 6 | 102 | + "tem especial?" e a saída `special` |
 | 3 | 11 | 6 | 114 | + espaço acima e abaixo (terreno) |
 | 4 | 19 | 6 | 162 | + item coletável (4 entradas) e perigo iminente de tiros e inimigos (4 entradas) |
-| 5 (atual) | 21 | 6 | 174 (com 6 escondidos; 286 com 10) | + teto e chão à frente, com sinal (2 entradas) |
+| 5 | 21 | 6 | 174 (com 6 escondidos; 286 com 10) | + teto e chão à frente, com sinal (2 entradas) |
+| 6 | 21 | 6 | 216 (com 6 escondidos) | + segunda camada escondida |
+| 7 (atual) | 21 | 6 | 300 (com 6 escondidos) | + terceira e quarta camadas escondidas (`HIDDEN_LAYERS = 4`) |
 
 Entradas e saídas novas sempre entram **no fim** da lista. Assim, `upgradeGenome()` converte um genoma antigo sem
 perder o aprendizado:
@@ -1032,6 +1092,14 @@ perder o aprendizado:
 
 Foi conferido no navegador: a rede convertida dá saídas idênticas à original (diferença 0) nas saídas que já existiam.
 O formato antigo é reconhecido pelo tamanho do genoma (`LEGACY_SHAPES`).
+
+### Treinos sem `hiddenLayers`
+
+Sem o campo, o genoma é de uma camada só e `upgradeGenome(genome)` só o converte para as entradas e saídas atuais.
+Para ter mais camadas, use o slider: as camadas novas são repassadoras (ver acima). Cada neurônio novo só **repassa** o
+neurônio de mesmo número da camada anterior (peso `WEIGHT_LIMIT` nele, 0 nos outros, bias
+−`WEIGHT_LIMIT`/2). A rede joga **parecido, mas não idêntico**: a sigmoide é aplicada de novo em cada camada nova (medido
+num genoma de 2 camadas convertido para 4: saídas com diferença de ~0,01), e a evolução ajusta o resto.
 
 ## Onde ver a rede funcionando
 
@@ -1057,7 +1125,7 @@ A analogia biológica:
 | Biologia | Aqui |
 |---|---|
 | Indivíduo | uma nave (uma rede neural) |
-| DNA | o genoma: a lista de 162 pesos |
+| DNA | o genoma: a lista de 300 pesos |
 | Aptidão (*fitness*) | a nota da nave nas 8 fases |
 | Seleção natural | torneio: as de nota maior têm mais filhos |
 | Reprodução sexuada | cruzamento: o filho mistura os pesos de dois pais |
@@ -1068,7 +1136,7 @@ A analogia biológica:
 
 | Constante | Valor | Significado |
 |---|---|---|
-| `POPULATION_SIZE` | 30 | naves por geração |
+| `POPULATION_SIZE` | 30 | naves por geração (as configurações prontas do painel mudam; o treino salvo guarda o tamanho pelo número de genomas) |
 | `ELITE_COUNT` | 2 | as 2 melhores passam **intactas** para a próxima geração |
 | `TOURNAMENT_SIZE` | 3 | cada pai é o melhor de 3 sorteados |
 | `mutationRate` | 0,1 (painel) | chance de **cada** peso sofrer mutação |
@@ -1104,7 +1172,7 @@ melhores faria a população inteira virar cópia de uma só muito rápido.)
 
 ### Cruzamento uniforme — `crossover()`
 
-Para cada um dos 162 pesos, joga uma moeda: o filho herda o peso do pai A ou do pai B.
+Para cada um dos 300 pesos, joga uma moeda: o filho herda o peso do pai A ou do pai B.
 
 ```js
 genomeA.map((gene, i) => (Math.random() < 0.5 ? gene : genomeB[i]));
@@ -1162,11 +1230,12 @@ a saída `down` voltou a existir. O conserto roda **uma vez**: depois disso o ar
 
 | Função | O que faz |
 |---|---|
-| `networkToGenome(net)` / `genomeToNetwork(genome, hiddenCount)` | rede ↔ lista de números (162 com 6 neurônios) |
-| `resizeGenome(genome, from, to)` | muda o número de neurônios escondidos (mais: peso 0 nas saídas; menos: corta os últimos) |
+| `networkToGenome(net)` / `genomeToNetwork(genome, hiddenCount)` | rede ↔ lista de números (300 com 6 neurônios) |
+| `resizeGenome(genome, from, to)` | muda o número de neurônios escondidos (mais: peso 0 na camada seguinte; menos: corta os últimos, em todas as camadas escondidas) |
 | `randomGenome()` | genoma de uma rede nova aleatória |
 | `createPopulation()` | 30 genomas aleatórios, nota 0 |
-| `upgradeGenome(genome)` | converte genomas de 89, 102 ou 114 números para o formato atual (ver [04](04-rede-neural.md#como-a-rede-cresceu-e-como-treinos-antigos-são-aproveitados)) |
+| `upgradeGenome(genome)` | converte genomas antigos (89, 102, 114… números) para as entradas e saídas atuais, ainda com 1 camada escondida |
+| `resizeLayers(genome, from, to)` | muda o número de camadas escondidas (mais: camadas repassadoras; menos: corta as últimas) | (ver [04](04-rede-neural.md#como-a-rede-cresceu-e-como-treinos-antigos-são-aproveitados)) |
 | `genomeLength(inputs, outputs)` | tamanho de genoma para um formato de rede |
 | `clampWeight(value)` | prende um peso entre −4 e +4 |
 
@@ -1448,12 +1517,13 @@ clicar rápido em "Iniciar treino" poderia começar do zero e sobrescrever o tre
 {
   "fitnessVersion": 4,            // versão da fórmula da nota (ver 06 — Treino)
   "weightLimit": 4,               // limite de pesos com que estas redes treinaram (ver 05)
-  "hiddenCount": 6,               // neurônios escondidos (ver 04); ausente = 6
+  "hiddenCount": 6,               // neurônios por camada escondida (ver 04); ausente = 6
+  "hiddenLayers": 4,              // camadas escondidas (ver 04); ausente = 1
   "actionWeights": { "up": 0, "down": 0, "left": -3, "right": -3, "fire": 2, "special": -8 },
   "generation": 26,               // próxima geração a jogar
-  "genomes": [[…162 números…], …],          // as 30 redes da população atual (ainda sem nota)
+  "genomes": [[…300 números…], …],          // as 30 redes da população atual (ainda sem nota)
   "bestEver": {
-    "genome": […162 números…],
+    "genome": […300 números…],
     "fitness": 4.23,              // nota (0 a 8) medida pelos recordes atuais
     "points": 5612,               // soma dos pontos crus
     "generation": 5,
@@ -1479,7 +1549,7 @@ O arquivo cresce ~1 KB por geração de histórico (~140 KB com 40 gerações). 
 atual recomeça da primeira nave.
 
 `best-network.json` guarda só o `bestEver` (genoma, nota, fases). Para obter a rede em formato legível
-(`{ hidden: […], output: […] }`), use o botão **Copiar melhor**.
+(`{ hidden: [[…], […], […], […]], output: […] }`), use o botão **Copiar melhor**.
 
 ## Compatibilidade com treinos antigos
 
@@ -1491,6 +1561,7 @@ atual recomeça da primeira nave.
 | Sem `weightLimit` (ou diferente de 4) | `repairGenome()`: reescala todas as redes e revive saídas travadas em metade da população; o `bestEver` só é reescalado ([05](05-neuroevolucao.md#conserto-de-redes-saturadas--repairgenome)) |
 | `fitnessVersion` diferente | mantém os pesos; recria os recordes a partir da melhor nave e do histórico; zera o histórico e as notas da última geração; uma `bestEver` sem `levelBoss` perde a nota (`-Infinity`) |
 | Sem `hiddenCount` | 6 neurônios escondidos |
+| Sem `hiddenLayers` | 1 camada escondida; `upgradeGenome(genome)` ajusta entradas e saídas ([04](04-rede-neural.md#número-de-camadas-escondidas-configurável)) |
 | Sem `actionWeights` | usa os pesos de tecla padrão |
 | Sem `lastScores` / `levelRecords` | começa vazio |
 
@@ -1579,10 +1650,29 @@ e para "Assistir a melhor". O treino ignora essa escolha e sempre passa pelas 8 
 
 ### Rede e parâmetros
 
+**Configuração pronta** (seletor + **Aplicar e zerar o treino**): troca camadas escondidas, neurônios, tamanho da
+população e mutação de uma vez e **recomeça o treino do zero**, para comparar o desempenho de redes diferentes de forma
+justa (mesmo número de gerações, mesma mutação). Pede confirmação, porque apaga o treino atual, inclusive o
+`training.json`: copie-o antes se quiser guardá-lo. Não começa a treinar sozinha; é só clicar em **Iniciar treino**.
+As configurações estão em `TRAINING_PRESETS` (`training.js`):
+
+| Configuração | Camadas × neurônios | Pesos | População |
+|---|---|---|---|
+| Original | 1 × 6 | 174 | 30 |
+| 2 camadas × 6 | 2 × 6 | 216 | 30 |
+| 4 camadas × 6 | 4 × 6 | 300 | 30 |
+| 4 camadas × 16 | 4 × 16 | 1270 | 30 |
+| 1 camada × 6, população de 90 | 1 × 6 | 174 | 90 |
+
+Todas usam mutação 10% com força 0,5. Os valores são pontos de partida para testar, não resultados medidos. Para
+comparar, aplique uma, treine por um número fixo de gerações e olhe o gráfico **Evolução da nota**; depois repita com
+as outras.
+
 | Controle | Variável | Faixa | Efeito |
 |---|---|---|---|
 | Nova rede aleatória | `network` | — | sorteia um cérebro novo (não mexe no treino) |
-| Neurônios escondidos | `HIDDEN_COUNT` | 2 – 32 | tamanho da camada escondida; vale ao soltar o slider e converte todas as redes do treino ([04](04-rede-neural.md#número-de-neurônios-escondidos-configurável)) |
+| Camadas escondidas | `HIDDEN_LAYERS` | 1 – 8 | número de camadas escondidas; vale ao soltar o slider e converte todas as redes do treino ([04](04-rede-neural.md#número-de-camadas-escondidas-configurável)) |
+| Neurônios por camada escondida | `HIDDEN_COUNT` | 2 – 32 | tamanho de cada uma das camadas escondidas; vale ao soltar o slider e converte todas as redes do treino ([04](04-rede-neural.md#número-de-neurônios-escondidos-configurável)) |
 | Limite para apertar | `pressThreshold` | 0,1 – 0,9 | saída acima disso = tecla apertada |
 | Peso de cada tecla | `actionWeights` | −10 – +10 | empurrão fixo em cada saída ([04](04-rede-neural.md#peso-de-cada-tecla-actionweights)) |
 | Taxa de mutação | `mutationRate` | 1% – 50% | chance de cada peso mudar |
@@ -1620,7 +1710,7 @@ Abaixo:
 O diagrama da rede **atual** (a nave jogando, a melhor sendo assistida, ou a rede aleatória):
 
 - à esquerda, as **21 entradas** com o valor atual de cada uma;
-- no meio, os **6 neurônios escondidos**;
+- no meio, as **camadas escondidas** (uma coluna por camada);
 - à direita, as **6 saídas** com o valor (já com o peso da tecla);
 - cada **linha** é um peso: verde = positivo, vermelho = negativo; grossura e opacidade = tamanho do peso;
 - cada **bolinha** acende conforme o valor do neurônio (0 = escura, 1 = clara); saída **amarela** = tecla apertada.
@@ -2057,7 +2147,8 @@ scripts clássicos compartilhando variáveis globais (a ordem de carregamento es
 | Nome | Descrição |
 |---|---|
 | `getState()` | lê o jogo e devolve `{ player, lives, score, specialCount, specialType, enemies, enemyProjectiles, terrain }` ([03](03-sensores-e-acoes.md#camada-1--getstate-aijs)) |
-| `FRAME_MS` | `1000 / 60` — duração de um frame do jogo |
+| `FRAME_MS` | `GAME_STEP_MS` (`1000 / 60`, do `game.js`) — duração de um passo do jogo |
+| `GAME_STEP_MS`, `gameSteppedThisTick` | `game.js`: o jogo só avança a cada 1/60 s de tempo real, e o `aiLoop()` só decide quando avançou ([01](01-visao-geral.md#monitores-acima-de-60-hz)) |
 | `fireCooldown` | ms mínimos entre tiros (200; painel) |
 | `specialCooldown` | ms mínimos entre armas especiais (1000) |
 | `aiFrame` | contador de frames da IA (o relógio dos intervalos) |
@@ -2124,7 +2215,7 @@ Detalhes em [13](13-imitacao-tensorflow.md).
 | `sigmoid(x)` | `1 / (1 + e^−x)` |
 | `randomWeight()` | número aleatório entre −1 e 1 |
 | `createLayer(inputCount, neuronCount)` | camada de neurônios aleatórios `[{ weights, bias }]` |
-| `createNetwork()` | rede aleatória `{ hidden, output }` |
+| `createNetwork()` | rede aleatória `{ hidden: [camada, …], output }` (`HIDDEN_LAYERS` camadas escondidas) |
 | `runLayer(inputs, layer)` | aplica uma camada (soma + sigmoide) |
 | `predict(network, inputs)` | entradas → 6 saídas entre 0 e 1 (com `actionWeights`) |
 | `nnDecide(state, network)` | `getInputs` → `predict` → teclas acima do limite |
@@ -2133,15 +2224,16 @@ Detalhes em [13](13-imitacao-tensorflow.md).
 
 | Nome | Descrição |
 |---|---|
-| `POPULATION_SIZE` (30), `ELITE_COUNT` (2), `TOURNAMENT_SIZE` (3) | parâmetros fixos |
+| `POPULATION_SIZE` (30), `ELITE_COUNT` (2), `TOURNAMENT_SIZE` (3) | parâmetros da evolução (`POPULATION_SIZE` muda com as configurações prontas) |
 | `mutationRate` (0,1), `mutationStrength` (0,5) | parâmetros do painel |
 | `WEIGHT_LIMIT` (4) | limite absoluto de cada peso |
-| `networkToGenome(net)` / `genomeToNetwork(genome, hiddenCount)` | rede ↔ lista de números (174 com 6 neurônios) |
+| `networkToGenome(net)` / `genomeToNetwork(genome, hiddenCount)` | rede ↔ lista de números (300 com 6 neurônios) |
 | `resizeGenome(genome, from, to)` | muda o número de neurônios escondidos |
 | `setHiddenCount(count)` (training.js) | muda o tamanho de todas as redes do treino; diminuir recomeça a geração |
 | `randomGenome()` | genoma aleatório |
 | `LEGACY_SHAPES`, `genomeLength(inputs, outputs)` | formatos antigos de rede (8→5 e 9→6) |
 | `upgradeGenome(genome)` | converte genoma antigo: peso 0 nas entradas novas, saídas novas aleatórias |
+| `resizeLayers(genome, from, to)` / `passThroughLayer()` | muda o número de camadas escondidas; a camada nova só repassa o sinal |
 | `randomGaussian()` | número normal (Box-Muller) |
 | `tournament(population)` | melhor de 3 sorteados |
 | `crossover(genomeA, genomeB)` | cruzamento uniforme |
@@ -2226,6 +2318,7 @@ Detalhes em [13](13-imitacao-tensorflow.md).
 
 | Nome | Descrição |
 |---|---|
+| `TRAINING_PRESETS`, `describePreset(preset)`, `applyTrainingPreset(id)` | configurações prontas do painel: zeram o treino e trocam rede, população e mutação ([08](08-painel-e-telemetria.md#rede-e-parâmetros)) |
 | `startTraining()`, `stopTraining()`, `watchBest()`, `resetTraining()`, `exportBest()` | botões do painel ([06](06-treino.md#controles-do-treino)) |
 | `trainingSnapshot()` | objeto salvo em `training.json` |
 | `applySnapshot(saved)` | carrega e converte versões antigas ([07](07-persistencia.md#compatibilidade-com-treinos-antigos)) |
@@ -2243,7 +2336,7 @@ Detalhes em [13](13-imitacao-tensorflow.md).
 | `PANEL_REFRESH_MS` (100) | intervalo de atualização |
 | `createPanel()` | monta o painel dentro de `#app-body` e liga os controles (inclusive gravação e treino TF; seções com `data-modes`) |
 | `bindSlider(id, getValue, setValue, format)` | liga um slider a uma variável |
-| `countWeights(net)` | número de pesos da rede (174 com 6 neurônios) |
+| `countWeights(net)` | número de pesos da rede (300 com 6 neurônios) |
 | `refreshPanel()`, `refreshTraining()` | atualizam os textos e estados dos botões; `refreshPanel` também mostra/esconde as seções conforme `data-modes` e atualiza "Frames gravados" |
 
 ## `ai-telemetry.js` — telemetria
@@ -2523,9 +2616,14 @@ andamento grava por cima).
 
 **Zerar treino** no painel apaga os dois arquivos. Faça backup antes.
 
+### Mudar o número de camadas escondidas
+
+Slider **Camadas escondidas** (1 a 8). Aumentar quase não muda como as naves jogam; diminuir corta as últimas camadas e
+recomeça a geração ([04](04-rede-neural.md#número-de-camadas-escondidas-configurável)). É salvo no treino.
+
 ### Mudar o número de neurônios escondidos
 
-Slider **Neurônios escondidos** (2 a 32). Aumentar não muda como as naves jogam; diminuir corta neurônios e recomeça a
+Slider **Neurônios por camada escondida** (2 a 32, vale para todas as camadas). Aumentar não muda como as naves jogam; diminuir corta neurônios e recomeça a
 geração ([04](04-rede-neural.md#número-de-neurônios-escondidos-configurável)). É salvo no treino.
 
 ### Adicionar um sensor novo
@@ -2581,7 +2679,7 @@ arquivos → **Treinar**. Passo a passo, limites e o que significam `loss` e `va
 | Parâmetro | Valor | Onde | Efeito de aumentar |
 |---|---|---|---|
 | `DEFAULT_HIDDEN_COUNT` | 6 (2 a 32 no painel) | `brain-nn.js` | mais capacidade; busca mais lenta |
-| `POPULATION_SIZE` | 30 | `evolution.js` | mais diversidade; geração mais lenta |
+| `POPULATION_SIZE` | 30 | `evolution.js` | mais diversidade; geração mais lenta (testável pelas configurações prontas do painel) |
 | `ELITE_COUNT` | 2 | `evolution.js` | menos risco de piorar; menos renovação |
 | `TOURNAMENT_SIZE` | 3 | `evolution.js` | pais melhores; menos diversidade |
 | `mutationRate` | 10% (painel) | `evolution.js` | explora mais; estraga mais o que funciona |
@@ -2682,7 +2780,7 @@ contas escritas à mão. O código está em `brain-tf.js`; a gravação está em
 flowchart LR
     H["Você joga<br/>(modo Você + Gravar partidas)"] -->|"recordStep(): 21 entradas + 6 teclas por frame"| R["recordedFrames"]
     R -->|Baixar gravação| F["recording-AAAA-MM-DDTHH-MM-SS.json"]
-    F -->|"Gravações (.json) → Treinar"| T["trainModel()<br/>tf.sequential 19→32→16→6"]
+    F -->|"Gravações (.json) → Treinar"| T["trainModel()<br/>tf.sequential 21→32→32→16→6"]
     T --> M["tfModel + tfThresholds"]
     M -->|"tfDecide(state)"| A["act()"]
 ```
@@ -2720,8 +2818,8 @@ Detalhes:
   depois de ler. Setas usam `keys.*.pressed`, que é estado.
 - **A gravação mora na memória da página.** Recarregar a aba perde o que não foi baixado.
 
-> Esta é a **única mudança no `game.js`** feita para a IA (as duas variáveis e as linhas que as acionam). O resto
-> continua de fora.
+> Junto com o limitador de 60 passos por segundo ([01](01-visao-geral.md#monitores-acima-de-60-hz)), estas são as
+> **únicas mudanças no `game.js`** feitas para a IA. O resto continua de fora.
 
 ## Treino (`brain-tf.js`)
 
@@ -2739,14 +2837,15 @@ arquivo ficam de fora.
 
 ### O modelo
 
-`createModel()` — uma rede **maior** que a da neuroevolução (que tem 6 neurônios escondidos e ~174 pesos), porque aqui
+`createModel()` — uma rede **maior** que a da neuroevolução (que tem quatro camadas escondidas de 6 neurônios e 300 pesos), porque aqui
 os pesos são achados por gradiente, não por sorteio:
 
 | Camada | Tamanho | Ativação |
 |---|---|---|
 | entrada | 21 | — |
 | densa 1 | 32 | `relu` |
-| densa 2 | 16 | `relu` |
+| densa 2 | 32 | `relu` |
+| densa 3 | 16 | `relu` |
 | saída | 6 | `sigmoid` (uma nota de 0 a 1 por tecla) |
 
 Compilada com `optimizer: "adam"` e `loss: "binaryCrossentropy"` (cada tecla é um "sim/não" independente).
@@ -2806,12 +2905,12 @@ para depuração. O **Intervalo entre tiros** da seção **NAVE DA IA** vale par
 | **Peso** | o número que multiplica uma entrada num neurônio; positivo liga, negativo desliga |
 | **Bias** | número somado ao neurônio independentemente das entradas: a "vontade" padrão dele |
 | **Sigmoide** | função `1 / (1 + e^−x)` que transforma qualquer número num valor entre 0 e 1 |
-| **Camada escondida** | os 6 neurônios entre as entradas e as saídas |
+| **Camada escondida** | os neurônios entre as entradas e as saídas; a rede tem quatro, de 6 neurônios cada |
 | **Saturação** | quando a soma de um neurônio é tão grande (positiva ou negativa) que a sigmoide fica sempre em 0 ou 1; mudanças pequenas de peso não têm efeito |
 | **Neurônio travado** | neurônio que não muda de estado para nenhuma entrada possível (`isStuck`) |
 | **Limite para apertar** | valor da saída acima do qual a tecla é apertada (0,5) |
 | **Peso da tecla** | valor fixo somado a uma saída antes da sigmoide (`actionWeights`) |
-| **Genoma** | a rede achatada numa lista de 162 números |
+| **Genoma** | a rede achatada numa lista de 300 números |
 | **Indivíduo** | uma nave = um genoma |
 | **População** | as 30 naves de uma geração |
 | **Geração** | uma rodada em que todas as naves jogam e a evolução cria a próxima população |
@@ -2835,7 +2934,8 @@ para depuração. O **Intervalo entre tiros** da seção **NAVE DA IA** vale par
 | **Perigo iminente** | sensor que projeta o movimento de tiros e inimigos e diz se vão acertar a nave em até 1 s e de que lado desviar |
 | **Tempo até o impacto** | `distância ÷ velocidade de aproximação`, em frames; base do sensor de perigo |
 | **Progresso contra o chefe** | de 0 a 1: chegar nele vale 0,3, tirar vida até 0,95, matá-lo 1; metade da nota de cada fase |
-| **Número de neurônios escondidos** | tamanho da camada escondida, ajustável no painel (2 a 32); o genoma muda de tamanho junto |
+| **Número de camadas escondidas** | quantas camadas há entre as entradas e as saídas, ajustável no painel (1 a 8) |
+| **Número de neurônios escondidos** | tamanho de cada camada escondida, ajustável no painel (2 a 32); o genoma muda de tamanho junto |
 | **MCP (Model Context Protocol)** | padrão para dar ferramentas a uma IA; aqui, o Claude joga por `start_game`, `get_state`, `play` e `screenshot` |
 | **Playwright** | biblioteca que controla um navegador por código; o servidor MCP a usa para abrir o jogo |
 | **Headless** | navegador sem janela |

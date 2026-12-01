@@ -4,8 +4,9 @@ Esta pasta explica **tudo** o que foi construído em cima do jogo original para 
 para jogar Space Impact: dos sensores até a evolução das redes neurais, o treino, a telemetria e as decisões tomadas
 pelo caminho (inclusive os erros e como foram descobertos).
 
-O jogo em si (`game.js`, `style.css`, imagens) é o projeto original. A única mudança no `game.js` são duas variáveis
-(`shotFiredThisFrame`, `specialFiredThisFrame`) que a gravação de partidas usa; o resto da IA vive em arquivos próprios
+O jogo em si (`game.js`, `style.css`, imagens) é o projeto original. As únicas mudanças no `game.js` são duas variáveis
+(`shotFiredThisFrame`, `specialFiredThisFrame`) que a gravação de partidas usa e o limitador de 60 passos por segundo
+(`GAME_STEP_MS`, para monitores acima de 60 Hz); o resto da IA vive em arquivos próprios
 que leem e controlam o jogo "por fora".
 
 ## Versão em HTML
@@ -57,7 +58,7 @@ flowchart LR
 1. **Sensores** — a cada frame, o estado do jogo vira **21 números entre 0 e 1** (altura e posição da nave,
    tiro e inimigo mais próximos, munição especial, espaço livre acima e abaixo, item coletável mais próximo e
    perigo iminente de tiros e inimigos, teto e chão à frente).
-2. **Rede neural** — 21 entradas → 6 neurônios escondidos → **6 saídas** (cima, baixo, esquerda, direita, tiro,
+2. **Rede neural** — 21 entradas → 4 × 6 neurônios escondidos (4 camadas) → **6 saídas** (cima, baixo, esquerda, direita, tiro,
    especial). Saída acima do limite = tecla apertada.
 3. **Neuroevolução** — 30 redes jogam; as melhores são copiadas, cruzadas e mutadas para formar a próxima geração.
    Ninguém escreve regras: o comportamento surge da seleção.

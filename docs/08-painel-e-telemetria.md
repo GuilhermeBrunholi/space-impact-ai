@@ -65,10 +65,29 @@ e para "Assistir a melhor". O treino ignora essa escolha e sempre passa pelas 8 
 
 ### Rede e parâmetros
 
+**Configuração pronta** (seletor + **Aplicar e zerar o treino**): troca camadas escondidas, neurônios, tamanho da
+população e mutação de uma vez e **recomeça o treino do zero**, para comparar o desempenho de redes diferentes de forma
+justa (mesmo número de gerações, mesma mutação). Pede confirmação, porque apaga o treino atual, inclusive o
+`training.json`: copie-o antes se quiser guardá-lo. Não começa a treinar sozinha; é só clicar em **Iniciar treino**.
+As configurações estão em `TRAINING_PRESETS` (`training.js`):
+
+| Configuração | Camadas × neurônios | Pesos | População |
+|---|---|---|---|
+| Original | 1 × 6 | 174 | 30 |
+| 2 camadas × 6 | 2 × 6 | 216 | 30 |
+| 4 camadas × 6 | 4 × 6 | 300 | 30 |
+| 4 camadas × 16 | 4 × 16 | 1270 | 30 |
+| 1 camada × 6, população de 90 | 1 × 6 | 174 | 90 |
+
+Todas usam mutação 10% com força 0,5. Os valores são pontos de partida para testar, não resultados medidos. Para
+comparar, aplique uma, treine por um número fixo de gerações e olhe o gráfico **Evolução da nota**; depois repita com
+as outras.
+
 | Controle | Variável | Faixa | Efeito |
 |---|---|---|---|
 | Nova rede aleatória | `network` | — | sorteia um cérebro novo (não mexe no treino) |
-| Neurônios escondidos | `HIDDEN_COUNT` | 2 – 32 | tamanho da camada escondida; vale ao soltar o slider e converte todas as redes do treino ([04](04-rede-neural.md#número-de-neurônios-escondidos-configurável)) |
+| Camadas escondidas | `HIDDEN_LAYERS` | 1 – 8 | número de camadas escondidas; vale ao soltar o slider e converte todas as redes do treino ([04](04-rede-neural.md#número-de-camadas-escondidas-configurável)) |
+| Neurônios por camada escondida | `HIDDEN_COUNT` | 2 – 32 | tamanho de cada uma das camadas escondidas; vale ao soltar o slider e converte todas as redes do treino ([04](04-rede-neural.md#número-de-neurônios-escondidos-configurável)) |
 | Limite para apertar | `pressThreshold` | 0,1 – 0,9 | saída acima disso = tecla apertada |
 | Peso de cada tecla | `actionWeights` | −10 – +10 | empurrão fixo em cada saída ([04](04-rede-neural.md#peso-de-cada-tecla-actionweights)) |
 | Taxa de mutação | `mutationRate` | 1% – 50% | chance de cada peso mudar |
@@ -106,7 +125,7 @@ Abaixo:
 O diagrama da rede **atual** (a nave jogando, a melhor sendo assistida, ou a rede aleatória):
 
 - à esquerda, as **21 entradas** com o valor atual de cada uma;
-- no meio, os **6 neurônios escondidos**;
+- no meio, as **camadas escondidas** (uma coluna por camada);
 - à direita, as **6 saídas** com o valor (já com o peso da tecla);
 - cada **linha** é um peso: verde = positivo, vermelho = negativo; grossura e opacidade = tamanho do peso;
 - cada **bolinha** acende conforme o valor do neurônio (0 = escura, 1 = clara); saída **amarela** = tecla apertada.

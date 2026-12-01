@@ -31,7 +31,8 @@ scripts clássicos compartilhando variáveis globais (a ordem de carregamento es
 | Nome | Descrição |
 |---|---|
 | `getState()` | lê o jogo e devolve `{ player, lives, score, specialCount, specialType, enemies, enemyProjectiles, terrain }` ([03](03-sensores-e-acoes.md#camada-1--getstate-aijs)) |
-| `FRAME_MS` | `1000 / 60` — duração de um frame do jogo |
+| `FRAME_MS` | `GAME_STEP_MS` (`1000 / 60`, do `game.js`) — duração de um passo do jogo |
+| `GAME_STEP_MS`, `gameSteppedThisTick` | `game.js`: o jogo só avança a cada 1/60 s de tempo real, e o `aiLoop()` só decide quando avançou ([01](01-visao-geral.md#monitores-acima-de-60-hz)) |
 | `fireCooldown` | ms mínimos entre tiros (200; painel) |
 | `specialCooldown` | ms mínimos entre armas especiais (1000) |
 | `aiFrame` | contador de frames da IA (o relógio dos intervalos) |
@@ -98,7 +99,7 @@ Detalhes em [13](13-imitacao-tensorflow.md).
 | `sigmoid(x)` | `1 / (1 + e^−x)` |
 | `randomWeight()` | número aleatório entre −1 e 1 |
 | `createLayer(inputCount, neuronCount)` | camada de neurônios aleatórios `[{ weights, bias }]` |
-| `createNetwork()` | rede aleatória `{ hidden, output }` |
+| `createNetwork()` | rede aleatória `{ hidden: [camada, …], output }` (`HIDDEN_LAYERS` camadas escondidas) |
 | `runLayer(inputs, layer)` | aplica uma camada (soma + sigmoide) |
 | `predict(network, inputs)` | entradas → 6 saídas entre 0 e 1 (com `actionWeights`) |
 | `nnDecide(state, network)` | `getInputs` → `predict` → teclas acima do limite |
@@ -107,15 +108,16 @@ Detalhes em [13](13-imitacao-tensorflow.md).
 
 | Nome | Descrição |
 |---|---|
-| `POPULATION_SIZE` (30), `ELITE_COUNT` (2), `TOURNAMENT_SIZE` (3) | parâmetros fixos |
+| `POPULATION_SIZE` (30), `ELITE_COUNT` (2), `TOURNAMENT_SIZE` (3) | parâmetros da evolução (`POPULATION_SIZE` muda com as configurações prontas) |
 | `mutationRate` (0,1), `mutationStrength` (0,5) | parâmetros do painel |
 | `WEIGHT_LIMIT` (4) | limite absoluto de cada peso |
-| `networkToGenome(net)` / `genomeToNetwork(genome, hiddenCount)` | rede ↔ lista de números (174 com 6 neurônios) |
+| `networkToGenome(net)` / `genomeToNetwork(genome, hiddenCount)` | rede ↔ lista de números (300 com 6 neurônios) |
 | `resizeGenome(genome, from, to)` | muda o número de neurônios escondidos |
 | `setHiddenCount(count)` (training.js) | muda o tamanho de todas as redes do treino; diminuir recomeça a geração |
 | `randomGenome()` | genoma aleatório |
 | `LEGACY_SHAPES`, `genomeLength(inputs, outputs)` | formatos antigos de rede (8→5 e 9→6) |
 | `upgradeGenome(genome)` | converte genoma antigo: peso 0 nas entradas novas, saídas novas aleatórias |
+| `resizeLayers(genome, from, to)` / `passThroughLayer()` | muda o número de camadas escondidas; a camada nova só repassa o sinal |
 | `randomGaussian()` | número normal (Box-Muller) |
 | `tournament(population)` | melhor de 3 sorteados |
 | `crossover(genomeA, genomeB)` | cruzamento uniforme |
@@ -200,6 +202,7 @@ Detalhes em [13](13-imitacao-tensorflow.md).
 
 | Nome | Descrição |
 |---|---|
+| `TRAINING_PRESETS`, `describePreset(preset)`, `applyTrainingPreset(id)` | configurações prontas do painel: zeram o treino e trocam rede, população e mutação ([08](08-painel-e-telemetria.md#rede-e-parâmetros)) |
 | `startTraining()`, `stopTraining()`, `watchBest()`, `resetTraining()`, `exportBest()` | botões do painel ([06](06-treino.md#controles-do-treino)) |
 | `trainingSnapshot()` | objeto salvo em `training.json` |
 | `applySnapshot(saved)` | carrega e converte versões antigas ([07](07-persistencia.md#compatibilidade-com-treinos-antigos)) |
@@ -217,7 +220,7 @@ Detalhes em [13](13-imitacao-tensorflow.md).
 | `PANEL_REFRESH_MS` (100) | intervalo de atualização |
 | `createPanel()` | monta o painel dentro de `#app-body` e liga os controles (inclusive gravação e treino TF; seções com `data-modes`) |
 | `bindSlider(id, getValue, setValue, format)` | liga um slider a uma variável |
-| `countWeights(net)` | número de pesos da rede (174 com 6 neurônios) |
+| `countWeights(net)` | número de pesos da rede (300 com 6 neurônios) |
 | `refreshPanel()`, `refreshTraining()` | atualizam os textos e estados dos botões; `refreshPanel` também mostra/esconde as seções conforme `data-modes` e atualiza "Frames gravados" |
 
 ## `ai-telemetry.js` — telemetria

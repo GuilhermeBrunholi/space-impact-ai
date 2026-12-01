@@ -81,12 +81,15 @@ function createModel() {
     model.add(tf.layers.dense({ inputShape: [INPUT_COUNT], units: 32, activation: "relu" }));
 
     // 3. camada oculta 2
+    model.add(tf.layers.dense({ units: 32, activation: "relu" }));
+
+    // 4. camada oculta 3
     model.add(tf.layers.dense({ units: 16, activation: "relu" }));
 
-    // 4. camada de saída: uma "nota" de 0 a 1 para cada tecla
+    // 5. camada de saída: uma "nota" de 0 a 1 para cada tecla
     model.add(tf.layers.dense({ units: 6, activation: "sigmoid" }));
 
-    // 5. como medir o erro (loss) e como corrigir os pesos (optimizer)
+    // 6. como medir o erro (loss) e como corrigir os pesos (optimizer)
     model.compile({ optimizer: "adam", loss: "binaryCrossentropy" });
 
     return model;

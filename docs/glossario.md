@@ -17,12 +17,12 @@
 | **Peso** | o número que multiplica uma entrada num neurônio; positivo liga, negativo desliga |
 | **Bias** | número somado ao neurônio independentemente das entradas: a "vontade" padrão dele |
 | **Sigmoide** | função `1 / (1 + e^−x)` que transforma qualquer número num valor entre 0 e 1 |
-| **Camada escondida** | os 6 neurônios entre as entradas e as saídas |
+| **Camada escondida** | os neurônios entre as entradas e as saídas; a rede tem quatro, de 6 neurônios cada |
 | **Saturação** | quando a soma de um neurônio é tão grande (positiva ou negativa) que a sigmoide fica sempre em 0 ou 1; mudanças pequenas de peso não têm efeito |
 | **Neurônio travado** | neurônio que não muda de estado para nenhuma entrada possível (`isStuck`) |
 | **Limite para apertar** | valor da saída acima do qual a tecla é apertada (0,5) |
 | **Peso da tecla** | valor fixo somado a uma saída antes da sigmoide (`actionWeights`) |
-| **Genoma** | a rede achatada numa lista de 162 números |
+| **Genoma** | a rede achatada numa lista de 300 números |
 | **Indivíduo** | uma nave = um genoma |
 | **População** | as 30 naves de uma geração |
 | **Geração** | uma rodada em que todas as naves jogam e a evolução cria a próxima população |
@@ -46,7 +46,8 @@
 | **Perigo iminente** | sensor que projeta o movimento de tiros e inimigos e diz se vão acertar a nave em até 1 s e de que lado desviar |
 | **Tempo até o impacto** | `distância ÷ velocidade de aproximação`, em frames; base do sensor de perigo |
 | **Progresso contra o chefe** | de 0 a 1: chegar nele vale 0,3, tirar vida até 0,95, matá-lo 1; metade da nota de cada fase |
-| **Número de neurônios escondidos** | tamanho da camada escondida, ajustável no painel (2 a 32); o genoma muda de tamanho junto |
+| **Número de camadas escondidas** | quantas camadas há entre as entradas e as saídas, ajustável no painel (1 a 8) |
+| **Número de neurônios escondidos** | tamanho de cada camada escondida, ajustável no painel (2 a 32); o genoma muda de tamanho junto |
 | **MCP (Model Context Protocol)** | padrão para dar ferramentas a uma IA; aqui, o Claude joga por `start_game`, `get_state`, `play` e `screenshot` |
 | **Playwright** | biblioteca que controla um navegador por código; o servidor MCP a usa para abrir o jogo |
 | **Headless** | navegador sem janela |

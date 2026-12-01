@@ -12,7 +12,7 @@ contas escritas à mão. O código está em `brain-tf.js`; a gravação está em
 flowchart LR
     H["Você joga<br/>(modo Você + Gravar partidas)"] -->|"recordStep(): 21 entradas + 6 teclas por frame"| R["recordedFrames"]
     R -->|Baixar gravação| F["recording-AAAA-MM-DDTHH-MM-SS.json"]
-    F -->|"Gravações (.json) → Treinar"| T["trainModel()<br/>tf.sequential 19→32→16→6"]
+    F -->|"Gravações (.json) → Treinar"| T["trainModel()<br/>tf.sequential 21→32→32→16→6"]
     T --> M["tfModel + tfThresholds"]
     M -->|"tfDecide(state)"| A["act()"]
 ```
@@ -50,8 +50,8 @@ Detalhes:
   depois de ler. Setas usam `keys.*.pressed`, que é estado.
 - **A gravação mora na memória da página.** Recarregar a aba perde o que não foi baixado.
 
-> Esta é a **única mudança no `game.js`** feita para a IA (as duas variáveis e as linhas que as acionam). O resto
-> continua de fora.
+> Junto com o limitador de 60 passos por segundo ([01](01-visao-geral.md#monitores-acima-de-60-hz)), estas são as
+> **únicas mudanças no `game.js`** feitas para a IA. O resto continua de fora.
 
 ## Treino (`brain-tf.js`)
 
@@ -69,14 +69,15 @@ arquivo ficam de fora.
 
 ### O modelo
 
-`createModel()` — uma rede **maior** que a da neuroevolução (que tem 6 neurônios escondidos e ~174 pesos), porque aqui
+`createModel()` — uma rede **maior** que a da neuroevolução (que tem quatro camadas escondidas de 6 neurônios e 300 pesos), porque aqui
 os pesos são achados por gradiente, não por sorteio:
 
 | Camada | Tamanho | Ativação |
 |---|---|---|
 | entrada | 21 | — |
 | densa 1 | 32 | `relu` |
-| densa 2 | 16 | `relu` |
+| densa 2 | 32 | `relu` |
+| densa 3 | 16 | `relu` |
 | saída | 6 | `sigmoid` (uma nota de 0 a 1 por tecla) |
 
 Compilada com `optimizer: "adam"` e `loss: "binaryCrossentropy"` (cada tecla é um "sim/não" independente).

@@ -1,6 +1,6 @@
 // Algoritmo genético: como uma geração de redes vira a próxima
 
-const POPULATION_SIZE = 30;     // quantas naves por geração
+let POPULATION_SIZE = 30;       // quantas naves por geração (as configurações do painel podem mudar; salvo pelo tamanho da população)
 const ELITE_COUNT = 2;          // as melhores passam intactas para a próxima geração
 const TOURNAMENT_SIZE = 3;      // na seleção, sorteia 3 e fica com a melhor
 let mutationRate = 0.1;         // chance de cada peso sofrer mutação (ajustável no painel)
@@ -11,18 +11,18 @@ let mutationStrength = 0.5;     // tamanho típico da mutação (ajustável no p
 // e a evolução trava. Foi assim que a saída "down" morreu (bias −27: a nave nunca mais conseguia descer).
 const WEIGHT_LIMIT = 4;
 
-// ── Genoma: a rede "achatada" numa lista única com os 114 números ──
+// ── Genoma: a rede "achatada" numa lista única (camadas escondidas em ordem, depois a saída) ──
 
 function networkToGenome(net) {
     const genome = [];
-    [...net.hidden, ...net.output].forEach(n => {
+    [...net.hidden.flat(), ...net.output].forEach(n => {
         genome.push(...n.weights, n.bias);
     });
     return genome;
 }
 
 // hiddenCount diferente do atual só serve para converter genomas entre tamanhos (resizeGenome)
-function genomeToNetwork(genome, hiddenCount = HIDDEN_COUNT) {
+function genomeToNetwork(genome, hiddenCount = HIDDEN_COUNT, layerCount = HIDDEN_LAYERS) {
     let position = 0;
     function readLayer(inputCount, neuronCount) {
         const layer = [];
@@ -33,24 +33,31 @@ function genomeToNetwork(genome, hiddenCount = HIDDEN_COUNT) {
         }
         return layer;
     }
-    return {
-        hidden: readLayer(INPUT_COUNT, hiddenCount),
-        output: readLayer(hiddenCount, OUTPUT_COUNT),
-    };
+    const hidden = [readLayer(INPUT_COUNT, hiddenCount)];
+    for (let l = 1; l < layerCount; l++) hidden.push(readLayer(hiddenCount, hiddenCount));
+    return { hidden: hidden, output: readLayer(hiddenCount, OUTPUT_COUNT) };
 }
 
 // Muda o número de neurônios escondidos de um genoma.
-// Para mais: os neurônios novos nascem aleatórios, mas com peso 0 nas saídas, então a rede continua jogando igual
-// e a evolução ajusta os novos. Para menos: os últimos neurônios são cortados, e a rede pode jogar diferente.
+// Vale para todas as camadas escondidas, que sempre têm o mesmo tamanho.
+// Para mais: os neurônios novos nascem aleatórios, mas com peso 0 na camada seguinte, então a rede continua jogando
+// igual e a evolução ajusta os novos. Para menos: os últimos neurônios são cortados, e a rede pode jogar diferente.
 function resizeGenome(genome, fromCount, toCount) {
     if (fromCount === toCount) return genome;
     const net = genomeToNetwork(genome, fromCount);
     if (toCount > fromCount) {
         const extra = toCount - fromCount;
-        net.hidden.push(...createLayer(INPUT_COUNT, extra));
-        net.output.forEach(n => n.weights.push(...new Array(extra).fill(0)));
+        const zeros = () => new Array(extra).fill(0);
+        net.hidden.forEach((layer, l) => {
+            if (l > 0) layer.forEach(n => n.weights.push(...zeros()));   // não ouvem os neurônios novos da camada anterior
+            layer.push(...createLayer(l === 0 ? INPUT_COUNT : toCount, extra));
+        });
+        net.output.forEach(n => n.weights.push(...zeros()));             // não ouvem os neurônios novos da última camada
     } else {
-        net.hidden.length = toCount;
+        net.hidden.forEach((layer, l) => {
+            layer.length = toCount;
+            if (l > 0) layer.forEach(n => { n.weights.length = toCount; });
+        });
         net.output.forEach(n => { n.weights.length = toCount; });
     }
     return networkToGenome(net);
@@ -71,13 +78,46 @@ const LEGACY_SHAPES = [
     { inputs: 19, outputs: 6 },  // + item coletável e perigo iminente (com 6 escondidos: 162 números)
 ];
 
+// tamanho de um genoma de UMA camada escondida (os formatos antigos)
 function genomeLength(inputs, outputs) {
     return HIDDEN_COUNT * (inputs + 1) + outputs * (HIDDEN_COUNT + 1);
 }
 
+// Uma camada escondida que quase não mexe no sinal: cada neurônio só repassa o neurônio de mesmo número da camada
+// anterior (peso no limite, bias no meio da faixa). Não é idêntico: a sigmoide é aplicada de novo e o sinal fica um
+// pouco mais "achatado".
+function passThroughLayer() {
+    return Array.from({ length: HIDDEN_COUNT }, (_, n) => {
+        const weights = new Array(HIDDEN_COUNT).fill(0);
+        weights[n] = WEIGHT_LIMIT;
+        return { weights: weights, bias: -WEIGHT_LIMIT / 2 };
+    });
+}
+
+// Muda o número de camadas escondidas de um genoma (hoje com `fromLayers`).
+// Para mais: as camadas novas entram entre a última escondida e a saída como camadas "repassadoras", então a rede
+// continua jogando parecido e a evolução ajusta o resto. Para menos: as últimas camadas são cortadas, e a rede pode
+// jogar diferente.
+function resizeLayers(genome, fromLayers, toLayers) {
+    if (fromLayers === toLayers) return genome;
+    const net = genomeToNetwork(genome, HIDDEN_COUNT, fromLayers);
+    if (toLayers > fromLayers) {
+        for (let l = fromLayers; l < toLayers; l++) net.hidden.push(passThroughLayer());
+    } else {
+        net.hidden.length = toLayers;
+    }
+    return networkToGenome(net);
+}
+
+// Treino salvo antes de existir o campo `hiddenLayers`: uma camada escondida só e, às vezes, menos entradas ou saídas
 function upgradeGenome(genome) {
+    return upgradeLegacyShape(genome);
+}
+
+// Formatos antigos (menos entradas ou saídas) → o formato de entradas e saídas atual, ainda com uma camada escondida
+function upgradeLegacyShape(genome) {
     const shape = LEGACY_SHAPES.find(s => genomeLength(s.inputs, s.outputs) === genome.length);
-    if (!shape) return genome;   // já está no formato atual
+    if (!shape) return genome;   // já tem as entradas e saídas atuais
 
     const upgraded = [];
     let position = 0;
@@ -150,7 +190,7 @@ function isStuck(neuron) {
 // reviveStuck: sorteia de novo as saídas travadas (ex.: "down" que nunca aperta), para a evolução poder testá-las
 function repairGenome(genome, reviveStuck) {
     const net = genomeToNetwork(genome);
-    [...net.hidden, ...net.output].forEach(rescaleNeuron);
+    [...net.hidden.flat(), ...net.output].forEach(rescaleNeuron);
     if (reviveStuck) {
         net.output = net.output.map(neuron => (isStuck(neuron) ? createLayer(HIDDEN_COUNT, 1)[0] : neuron));
     }

@@ -123,10 +123,20 @@ function createPanel() {
 
             <section class="ai-section" data-modes="nn">
                 <h4>REDE E PARÂMETROS</h4>
+                <div class="ai-param">
+                    <label for="ai-preset"><span>Configuração pronta</span></label>
+                    <select id="ai-preset">${TRAINING_PRESETS.map(p => `<option value="${p.id}">${p.name}</option>`).join("")}</select>
+                </div>
+                <button type="button" id="ai-apply-preset">Aplicar e zerar o treino</button>
+                <p class="ai-note" id="ai-preset-note"></p>
                 <button type="button" id="ai-new-network"></button>
                 <div class="ai-param">
-                    <label for="ai-hidden"><span>Neurônios escondidos</span><span id="ai-hidden-value"></span></label>
+                    <label for="ai-hidden"><span>Neurônios por camada escondida</span><span id="ai-hidden-value"></span></label>
                     <input type="range" id="ai-hidden" min="${MIN_HIDDEN_COUNT}" max="${MAX_HIDDEN_COUNT}" step="1">
+                </div>
+                <div class="ai-param">
+                    <label for="ai-layers"><span>Camadas escondidas</span><span id="ai-layers-value"></span></label>
+                    <input type="range" id="ai-layers" min="${MIN_HIDDEN_LAYERS}" max="${MAX_HIDDEN_LAYERS}" step="1">
                 </div>
                 <p class="ai-note" id="ai-hidden-note"></p>
                 <div class="ai-param">
@@ -219,9 +229,47 @@ function createPanel() {
         }
         else {
             setHiddenCount(count);
-            hiddenNote.textContent = "Rede com " + HIDDEN_COUNT + " neurônios escondidos. Ao aumentar, as naves jogam igual e a evolução ajusta os novos.";
+            describeNetworkSize();
         }
         document.getElementById("ai-hidden-value").textContent = hiddenSlider.value;
+    });
+
+    // configurações prontas: trocam rede, população e mutação de uma vez e recomeçam o treino
+    const presetSelect = panel.querySelector("#ai-preset");
+    const presetNote = panel.querySelector("#ai-preset-note");
+    const describeSelectedPreset = () => {
+        presetNote.textContent = describePreset(TRAINING_PRESETS.find(p => p.id === presetSelect.value));
+    };
+    presetSelect.addEventListener("change", describeSelectedPreset);
+    describeSelectedPreset();
+    panel.querySelector("#ai-apply-preset").addEventListener("click", () => {
+        const preset = TRAINING_PRESETS.find(p => p.id === presetSelect.value);
+        if (training.population && !confirm("Aplicar \"" + preset.name + "\" apaga o treino atual (inclusive o arquivo salvo) e recomeça do zero. Copie antes o training.json se quiser guardá-lo. Continuar?")) return;
+        applyTrainingPreset(preset.id);
+        syncNetworkControls();
+        document.getElementById("ai-train-message").textContent = "Configuração aplicada: " + preset.name + ". Clique em Iniciar treino.";
+    });
+
+    // camadas escondidas: mesma regra do slider de neurônios
+    const layersSlider = panel.querySelector("#ai-layers");
+    const describeNetworkSize = () => {
+        hiddenNote.textContent = "Rede com " + HIDDEN_LAYERS + " camadas escondidas de " + HIDDEN_COUNT + " neurônios. Ao aumentar, as naves jogam quase igual e a evolução ajusta o resto.";
+    };
+    layersSlider.value = HIDDEN_LAYERS;
+    document.getElementById("ai-layers-value").textContent = HIDDEN_LAYERS;
+    layersSlider.addEventListener("input", () => {
+        document.getElementById("ai-layers-value").textContent = layersSlider.value;
+    });
+    layersSlider.addEventListener("change", () => {
+        const count = Number(layersSlider.value);
+        if (count < HIDDEN_LAYERS && !confirm("Diminuir corta as últimas camadas: as redes podem jogar diferente, a geração recomeça e a melhor nave perde a nota. Continuar?")) {
+            layersSlider.value = HIDDEN_LAYERS;
+        }
+        else {
+            setHiddenLayers(count);
+            describeNetworkSize();
+        }
+        document.getElementById("ai-layers-value").textContent = layersSlider.value;
     });
 
     // parâmetros
@@ -235,14 +283,23 @@ function createPanel() {
         bindSlider("ai-weight-" + key, () => actionWeights[key], value => { actionWeights[key] = value; }, formatWeight);
     });
     // o treino salvo pode trazer outros pesos: quando ele terminar de carregar, os sliders acompanham
-    trainingLoaded.then(() => {
+    // (também depois de aplicar uma configuração pronta, que muda rede e mutação)
+    function syncNetworkControls() {
         hiddenSlider.value = HIDDEN_COUNT;
         document.getElementById("ai-hidden-value").textContent = HIDDEN_COUNT;
+        layersSlider.value = HIDDEN_LAYERS;
+        document.getElementById("ai-layers-value").textContent = HIDDEN_LAYERS;
+        document.getElementById("ai-mutation-rate").value = mutationRate;
+        document.getElementById("ai-mutation-rate-value").textContent = Math.round(mutationRate * 100) + "%";
+        document.getElementById("ai-mutation-strength").value = mutationStrength;
+        document.getElementById("ai-mutation-strength-value").textContent = mutationStrength.toFixed(2);
+        describeNetworkSize();
         ACTION_KEYS.forEach(key => {
             document.getElementById("ai-weight-" + key).value = actionWeights[key];
             document.getElementById("ai-weight-" + key + "-value").textContent = formatWeight(actionWeights[key]);
         });
-    });
+    }
+    trainingLoaded.then(syncNetworkControls);
 
     // Deep Q-Learning (as funções ficam no dqn.js; os gráficos, no dqn-telemetry.js)
     panel.querySelector("#ai-dqn-toggle").addEventListener("click", () => {
@@ -306,7 +363,7 @@ function bindSlider(id, getValue, setValue, format) {
 }
 
 function countWeights(net) {
-    return [...net.hidden, ...net.output].reduce((total, n) => total + n.weights.length + 1, 0);
+    return [...net.hidden.flat(), ...net.output].reduce((total, n) => total + n.weights.length + 1, 0);
 }
 
 function refreshPanel() {
