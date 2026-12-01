@@ -30,6 +30,9 @@ const training = {
     generationMs: 0,     // tempo real gasto na geração em andamento
     actionFrames: {},    // na geração em andamento: em quantos frames cada tecla ficou apertada
     actionTotal: 0,      // frames contados em actionFrames
+    parallel: true,      // treinar com Web Workers (várias naves ao mesmo tempo, sem desenhar), se o navegador deixar
+    parallelRunning: false,   // o treino paralelo está rodando agora (training-pool.js)
+    epoch: 0,            // sobe quando o treino é zerado ou a rede muda de tamanho: resultados antigos dos workers são ignorados
 };
 
 // ── Como uma fase termina ──
@@ -308,8 +311,8 @@ let framesThisSecond = 0;
 let secondStart = performance.now();
 let trainingFramesPerSecond = 0;
 
-function countFrame() {
-    framesThisSecond++;
+function countFrame(frames = 1) {
+    framesThisSecond += frames;
     const now = performance.now();
     if (now - secondStart >= 1000) {
         trainingFramesPerSecond = Math.round(framesThisSecond * 1000 / (now - secondStart));
@@ -367,11 +370,19 @@ async function startTraining() {
     if (training.population === null) training.population = createPopulation();
     training.active = true;
     setBrainMode("nn");
-    loadIndividual();   // a nave atual recomeça da fase 1, para a nota ser justa
+    if (training.parallel && parallelSupported()) {
+        startParallelTraining();
+    } else {
+        // o treino em sequência recomeça a geração do começo: as notas dos workers não contam para ele
+        training.population.forEach(individual => { delete individual.evaluated; });
+        training.index = 0;
+        loadIndividual();   // a nave atual recomeça da fase 1, para a nota ser justa
+    }
 }
 
 function stopTraining() {
     training.active = false;
+    if (typeof cancelParallelTraining === "function") cancelParallelTraining();   // (não existe dentro do worker)
 }
 
 function watchBest() {
@@ -403,6 +414,8 @@ function setHiddenLayers(count) {
 // Converte a rede atual, a população e a melhor nave com `resize`; `applyNewSize` troca a constante do tamanho.
 // `cuts`: a conversão corta partes da rede (as naves podem jogar diferente), então a geração recomeça.
 function convertNetworks(resize, cuts, applyNewSize) {
+    training.epoch++;   // as naves que os workers estão avaliando agora têm a rede do tamanho antigo
+    if (typeof cancelParallelTraining === "function") cancelParallelTraining();   // as que esperam na fila saem
     const currentGenome = resize(networkToGenome(network));
     if (training.population) training.population.forEach(ind => { ind.genome = resize(ind.genome); });
     if (training.bestEver) {
@@ -431,16 +444,21 @@ function convertNetworks(resize, cuts, applyNewSize) {
 // em todas, para a única diferença ser o tamanho da rede e da população. Os valores são pontos de partida para
 // testar, não resultados medidos.
 const TRAINING_PRESETS = [
-    { id: "original", name: "Original: 1 camada × 6 neurônios", layers: 1, hidden: 6, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
-    { id: "2x6", name: "2 camadas × 6 neurônios", layers: 2, hidden: 6, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
-    { id: "4x6", name: "4 camadas × 6 neurônios", layers: 4, hidden: 6, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
-    { id: "4x16", name: "4 camadas × 16 neurônios", layers: 4, hidden: 16, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
-    { id: "1x6-pop90", name: "1 camada × 6 neurônios, população de 90", layers: 1, hidden: 6, population: 90, mutationRate: 0.1, mutationStrength: 0.5 },
+    { id: "original", name: "1 × 6 (original)", layers: 1, hidden: 6, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
+    { id: "2x6", name: "2 × 6", layers: 2, hidden: 6, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
+    { id: "4x6", name: "4 × 6", layers: 4, hidden: 6, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
+    { id: "4x16", name: "4 × 16", layers: 4, hidden: 16, population: 30, mutationRate: 0.1, mutationStrength: 0.5 },
+    { id: "1x6-pop90", name: "1 × 6 · pop. 90", layers: 1, hidden: 6, population: 90, mutationRate: 0.1, mutationStrength: 0.5 },
 ];
+
+// "1 camada", "2 camadas"
+function plural(count, one, many) {
+    return count + " " + (count === 1 ? one : many);
+}
 
 function describePreset(preset) {
     const weights = preset.hidden * (INPUT_COUNT + 1) + (preset.layers - 1) * preset.hidden * (preset.hidden + 1) + OUTPUT_COUNT * (preset.hidden + 1);
-    return `${preset.layers} camada(s) escondida(s) de ${preset.hidden} neurônios (${weights} pesos), ${preset.population} naves por geração, `
+    return `${plural(preset.layers, "camada escondida", "camadas escondidas")} de ${plural(preset.hidden, "neurônio", "neurônios")} (${weights} pesos), ${preset.population} naves por geração, `
         + `mutação ${Math.round(preset.mutationRate * 100)}% com força ${preset.mutationStrength}.`;
 }
 
@@ -461,6 +479,7 @@ function applyTrainingPreset(id) {
 
 function resetTraining() {
     stopTraining();
+    training.epoch++;
     training.generation = 1;
     training.population = null;
     training.index = 0;
@@ -598,4 +617,5 @@ async function deleteSavedTraining() {
     savedTo = "nada salvo ainda";
 }
 
-const trainingLoaded = loadTraining();
+// dentro de um worker não há treino salvo para carregar: quem avalia só recebe genomas
+const trainingLoaded = typeof IS_TRAINING_WORKER === "undefined" ? loadTraining() : Promise.resolve();

@@ -56,6 +56,9 @@
 | **Demonstração** | um exemplo `(entradas → teclas)` gravado de uma partida do Claude |
 | **Aprendizado por imitação** | treinar a rede para repetir as jogadas de quem jogou (aqui, você); ver [13](13-imitacao-tensorflow.md) |
 | **TensorFlow.js (`tf`)** | biblioteca de redes neurais para o navegador; o `brain-tf.js` a usa, carregada de um CDN |
+| **Experimento automático** | treina cada configuração do zero, mais de uma vez, e compara os melhores modelos no benchmark ([14](14-benchmark.md#experimento-automático)) |
+| **Benchmark** | comparação de modelos jogando as mesmas partidas, com a mesma régua ([14](14-benchmark.md)) |
+| **IC 95%** | intervalo de confiança: a faixa onde a média verdadeira deve estar com 95% de confiança; calculado com a distribuição t de Student (com poucas amostras o intervalo é bem mais largo que com a curva normal); se dois intervalos não se sobrepõem, a diferença é real |
 | **Epoch** | uma passada completa do treino por todos os exemplos gravados |
 | **Loss / val_loss** | erro da rede nos frames de treino / nos 20% reservados para conferir; `val_loss` subindo com a `loss` caindo = decorando |
 | **Limite calibrado** | limite por tecla, ajustado para a rede apertar na mesma proporção que o jogador (`tfThresholds`) |

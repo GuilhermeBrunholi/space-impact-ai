@@ -24,20 +24,66 @@ function createPanel() {
             <button type="button" id="ai-collapse" aria-expanded="true">recolher</button>
         </div>
         <div class="ai-body">
-            <section class="ai-section">
+            <div class="ai-col">
+            <section class="ai-section ai-section-modes">
                 <h4>QUEM CONTROLA</h4>
                 <div class="ai-modes">
                     <button type="button" data-mode="human">Você</button>
                     <button type="button" data-mode="rules">Regras</button>
                     <button type="button" data-mode="nn">Rede</button>
-                    <button type="button" data-mode="tf">Rede TensorFlow (imitação)</button>
+                    <button type="button" data-mode="tf">TensorFlow (imitação)</button>
                     <button type="button" data-mode="dqn">Deep Q-Learning (DQN)</button>
                 </div>
             </section>
 
+            <!-- duas colunas no desktop (coluna 1: controle, treino da neuroevolução, jogo e nave; coluna 2: treino dos outros modos e a rede).
+                 Em tela estreita as colunas somem (display: contents) e as seções seguem a ordem do CSS. -->
             <!-- data-modes: em quais modos de "Quem controla" a seção aparece (sem o atributo, aparece sempre) -->
-            <section class="ai-section" data-modes="human">
-                <h4>GRAVAÇÃO (VOCÊ JOGANDO)</h4>
+            <section class="ai-section ai-s-train" data-modes="nn">
+                <h4>TREINO · EVOLUÇÃO</h4>
+                <div class="ai-train-buttons">
+                    <button type="button" id="ai-train-toggle">Iniciar treino</button>
+                    <button type="button" id="ai-watch-best">Assistir a melhor</button>
+                    <button type="button" id="ai-copy-best">Copiar melhor</button>
+                    <button type="button" id="ai-reset-training">Zerar treino</button>
+                </div>
+                <label class="ai-check"><input type="checkbox" id="ai-parallel"><span>Treinar em paralelo (workers)</span></label>
+                <p class="ai-note" id="ai-parallel-note"></p>
+                <button type="button" id="ai-turbo" aria-pressed="false">Turbo: desligado</button>
+                <div class="ai-param">
+                    <label for="ai-speed"><span>Velocidade sem turbo</span><span id="ai-speed-value"></span></label>
+                    <input type="range" id="ai-speed" min="1" max="30" step="1">
+                </div>
+                <p class="ai-note" id="ai-best-note"></p>
+                <p class="ai-note" id="ai-saved-to"></p>
+                <p class="ai-note" id="ai-train-message"></p>
+            </section>
+
+            <section class="ai-section ai-s-game">
+                <h4>JOGO</h4>
+                <div class="ai-stats">
+                    <div><span>fase</span><strong id="ai-level">-</strong></div>
+                    <div><span>vidas</span><strong id="ai-lives">-</strong></div>
+                    <div><span>pontos</span><strong id="ai-score">-</strong></div>
+                </div>
+                <p class="ai-note" id="ai-special"></p>
+                <p class="ai-note">Fase inicial (para jogar e para "Assistir a melhor"; o treino passa pelas 8):</p>
+                <div class="ai-levels" role="group" aria-label="Fase inicial">
+                    ${Array.from({ length: LEVEL_COUNT }, (_, i) => `<button type="button" data-level="${i + 1}">${i + 1}</button>`).join("")}
+                </div>
+            </section>
+
+            <section class="ai-section ai-s-ship" data-modes="rules nn tf dqn">
+                <h4>NAVE DA IA</h4>
+                <div class="ai-param">
+                    <label for="ai-cooldown"><span>Intervalo de tiro</span><span id="ai-cooldown-value"></span></label>
+                    <input type="range" id="ai-cooldown" min="50" max="1000" step="50">
+                </div>
+            </section>
+            </div>
+            <div class="ai-col">
+            <section class="ai-section ai-s-train" data-modes="human">
+                <h4>GRAVAÇÃO · VOCÊ</h4>
                 <label class="ai-check"><input type="checkbox" id="ai-record-toggle"> Gravar partidas</label>
                 <div class="ai-train-buttons">
                     <button type="button" id="ai-record-download">Baixar gravação</button>
@@ -46,8 +92,8 @@ function createPanel() {
                 <p class="ai-note" id="ai-record-count"></p>
             </section>
 
-            <section class="ai-section" data-modes="tf">
-                <h4>TREINO (IMITAÇÃO)</h4>
+            <section class="ai-section ai-s-train" data-modes="tf">
+                <h4>TREINO · IMITAÇÃO</h4>
                 <label class="ai-note" for="recordingFiles">Gravações (.json):</label>
                 <input type="file" id="recordingFiles" accept=".json" multiple>
                 <button type="button" id="ai-tf-train">Treinar</button>
@@ -56,14 +102,14 @@ function createPanel() {
                     <button type="button" id="ai-tf-save-browser" disabled>Salvar no navegador</button>
                     <button type="button" id="ai-tf-load-browser">Carregar do navegador</button>
                     <button type="button" id="ai-tf-download" disabled>Baixar modelo</button>
-                    <button type="button" id="ai-tf-load-files">Carregar arquivos do modelo</button>
+                    <button type="button" id="ai-tf-load-files">Carregar arquivos</button>
                 </div>
                 <!-- escondido: o botão acima abre a janela; escolha o .json e o .bin juntos -->
                 <input type="file" id="tfModelFiles" accept=".json,.bin" multiple hidden>
             </section>
 
-            <section class="ai-section" data-modes="dqn">
-                <h4>TREINO (DEEP Q-LEARNING)</h4>
+            <section class="ai-section ai-s-train" data-modes="dqn">
+                <h4>TREINO · DQN</h4>
                 <div class="ai-train-buttons">
                     <button type="button" id="ai-dqn-toggle">Iniciar treino</button>
                     <button type="button" id="ai-dqn-watch">Assistir (sem aprender)</button>
@@ -81,48 +127,8 @@ function createPanel() {
                 <p class="ai-note">Aprende a cada passo, com recompensa. Desmarcando "Só a fase escolhida", cada episódio sorteia uma das 8 fases. A arma especial (X) não é usada.</p>
             </section>
 
-            <section class="ai-section" data-modes="nn">
-                <h4>TREINO (NEUROEVOLUÇÃO)</h4>
-                <div class="ai-train-buttons">
-                    <button type="button" id="ai-train-toggle">Iniciar treino</button>
-                    <button type="button" id="ai-watch-best">Assistir a melhor</button>
-                    <button type="button" id="ai-copy-best">Copiar melhor</button>
-                    <button type="button" id="ai-reset-training">Zerar treino</button>
-                </div>
-                <button type="button" id="ai-turbo" aria-pressed="false">Turbo: desligado</button>
-                <div class="ai-param">
-                    <label for="ai-speed"><span>Velocidade sem turbo</span><span id="ai-speed-value"></span></label>
-                    <input type="range" id="ai-speed" min="1" max="30" step="1">
-                </div>
-                <p class="ai-note" id="ai-best-note"></p>
-                <p class="ai-note" id="ai-saved-to"></p>
-                <p class="ai-note" id="ai-train-message"></p>
-            </section>
-
-            <section class="ai-section">
-                <h4>JOGO</h4>
-                <div class="ai-stats">
-                    <div><span>fase</span><strong id="ai-level">-</strong></div>
-                    <div><span>vidas</span><strong id="ai-lives">-</strong></div>
-                    <div><span>pontos</span><strong id="ai-score">-</strong></div>
-                </div>
-                <p class="ai-note" id="ai-special"></p>
-                <p class="ai-note">Fase inicial (para jogar e para "Assistir a melhor"; o treino passa pelas 8):</p>
-                <div class="ai-levels" role="group" aria-label="Fase inicial">
-                    ${Array.from({ length: LEVEL_COUNT }, (_, i) => `<button type="button" data-level="${i + 1}">${i + 1}</button>`).join("")}
-                </div>
-            </section>
-
-            <section class="ai-section" data-modes="rules nn tf dqn">
-                <h4>NAVE DA IA</h4>
-                <div class="ai-param">
-                    <label for="ai-cooldown"><span>Intervalo entre tiros</span><span id="ai-cooldown-value"></span></label>
-                    <input type="range" id="ai-cooldown" min="50" max="1000" step="50">
-                </div>
-            </section>
-
-            <section class="ai-section" data-modes="nn">
-                <h4>REDE E PARÂMETROS</h4>
+            <section class="ai-section ai-section-network" data-modes="nn">
+                <h4>REDE · TAMANHO</h4>
                 <div class="ai-param">
                     <label for="ai-preset"><span>Configuração pronta</span></label>
                     <select id="ai-preset">${TRAINING_PRESETS.map(p => `<option value="${p.id}">${p.name}</option>`).join("")}</select>
@@ -131,7 +137,7 @@ function createPanel() {
                 <p class="ai-note" id="ai-preset-note"></p>
                 <button type="button" id="ai-new-network"></button>
                 <div class="ai-param">
-                    <label for="ai-hidden"><span>Neurônios por camada escondida</span><span id="ai-hidden-value"></span></label>
+                    <label for="ai-hidden"><span>Neurônios por camada</span><span id="ai-hidden-value"></span></label>
                     <input type="range" id="ai-hidden" min="${MIN_HIDDEN_COUNT}" max="${MAX_HIDDEN_COUNT}" step="1">
                 </div>
                 <div class="ai-param">
@@ -139,6 +145,16 @@ function createPanel() {
                     <input type="range" id="ai-layers" min="${MIN_HIDDEN_LAYERS}" max="${MAX_HIDDEN_LAYERS}" step="1">
                 </div>
                 <p class="ai-note" id="ai-hidden-note"></p>
+            </section>
+
+            <section class="ai-section ai-s-bench" data-modes="nn">
+                <h4>BENCHMARK · MODELOS</h4>
+                <button type="button" id="ai-bench-open">Comparar modelos…</button>
+                <p class="ai-note">Cada modelo joga as mesmas partidas; mostra qual é melhor e se a diferença é real.</p>
+            </section>
+
+            <section class="ai-section ai-section-keys" data-modes="nn">
+                <h4>REDE · TECLAS</h4>
                 <div class="ai-param">
                     <label for="ai-threshold"><span>Limite para apertar</span><span id="ai-threshold-value"></span></label>
                     <input type="range" id="ai-threshold" min="0.1" max="0.9" step="0.05">
@@ -150,6 +166,10 @@ function createPanel() {
                         <input type="range" id="ai-weight-${key}" min="-10" max="10" step="0.5">
                         <span id="ai-weight-${key}-value"></span>`).join("")}
                 </div>
+            </section>
+
+            <section class="ai-section ai-section-mutation" data-modes="nn">
+                <h4>EVOLUÇÃO · MUTAÇÃO</h4>
                 <div class="ai-param">
                     <label for="ai-mutation-rate"><span>Taxa de mutação</span><span id="ai-mutation-rate-value"></span></label>
                     <input type="range" id="ai-mutation-rate" min="0.01" max="0.5" step="0.01">
@@ -159,9 +179,39 @@ function createPanel() {
                     <input type="range" id="ai-mutation-strength" min="0.05" max="2" step="0.05">
                 </div>
             </section>
+            </div>
         </div>`;
     document.getElementById("app-body").appendChild(panel);
     document.body.classList.add("ai-panel-open");
+
+    // seções recolhíveis: clicar no título esconde ou mostra o resto da seção; a escolha fica salva no navegador.
+    // "Quem controla" fica sempre aberta. As de ajuste fino começam recolhidas.
+    const FOLD_KEY = "ai-panel-folded";
+    const FOLDED_BY_DEFAULT = ["NAVE DA IA", "REDE · TECLAS", "EVOLUÇÃO · MUTAÇÃO"];
+    let foldedTitles;
+    try { foldedTitles = JSON.parse(localStorage.getItem(FOLD_KEY)); } catch (e) { foldedTitles = null; }
+    if (!Array.isArray(foldedTitles)) foldedTitles = FOLDED_BY_DEFAULT;
+    panel.querySelectorAll(".ai-section:not(.ai-section-modes)").forEach(section => {
+        const title = section.querySelector("h4");
+        const name = title.textContent.trim();
+        const setFolded = folded => {
+            section.classList.toggle("folded", folded);
+            title.setAttribute("aria-expanded", String(!folded));
+        };
+        const toggle = () => {
+            const folded = !section.classList.contains("folded");
+            setFolded(folded);
+            const names = [...panel.querySelectorAll(".ai-section.folded h4")].map(h => h.textContent.trim());
+            try { localStorage.setItem(FOLD_KEY, JSON.stringify(names)); } catch (e) { /* sem armazenamento: vale só nesta sessão */ }
+        };
+        title.setAttribute("role", "button");
+        title.tabIndex = 0;
+        title.addEventListener("click", toggle);
+        title.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggle(); }
+        });
+        setFolded(foldedTitles.includes(name));
+    });
 
     // recolher / expandir
     const collapse = panel.querySelector("#ai-collapse");
@@ -253,7 +303,7 @@ function createPanel() {
     // camadas escondidas: mesma regra do slider de neurônios
     const layersSlider = panel.querySelector("#ai-layers");
     const describeNetworkSize = () => {
-        hiddenNote.textContent = "Rede com " + HIDDEN_LAYERS + " camadas escondidas de " + HIDDEN_COUNT + " neurônios. Ao aumentar, as naves jogam quase igual e a evolução ajusta o resto.";
+        hiddenNote.textContent = "Rede com " + HIDDEN_LAYERS + (HIDDEN_LAYERS === 1 ? " camada escondida" : " camadas escondidas") + " de " + HIDDEN_COUNT + (HIDDEN_COUNT === 1 ? " neurônio" : " neurônios") + ". Ao aumentar, as naves jogam quase igual e a evolução ajusta o resto.";
     };
     layersSlider.value = HIDDEN_LAYERS;
     document.getElementById("ai-layers-value").textContent = HIDDEN_LAYERS;
@@ -316,6 +366,18 @@ function createPanel() {
     panel.querySelector("#ai-dqn-only-level").addEventListener("change", event => { dqn.onlySelectedLevel = event.target.checked; });
     bindSlider("ai-dqn-speed", () => dqn.speed, value => { dqn.speed = value; }, value => value + "x");
 
+    // treino em paralelo: várias naves ao mesmo tempo, cada uma num Web Worker (training-pool.js). A escolha fica salva.
+    const parallelBox = panel.querySelector("#ai-parallel");
+    let savedParallel = null;
+    try { savedParallel = localStorage.getItem("ai-parallel"); } catch (e) { /* sem armazenamento: vale o padrão */ }
+    training.parallel = parallelSupported() && savedParallel !== "off";
+    parallelBox.checked = training.parallel;
+    parallelBox.disabled = !parallelSupported();
+    parallelBox.addEventListener("change", () => {
+        training.parallel = parallelBox.checked;
+        try { localStorage.setItem("ai-parallel", parallelBox.checked ? "on" : "off"); } catch (e) { /* vale só nesta sessão */ }
+    });
+
     // turbo
     panel.querySelector("#ai-turbo").addEventListener("click", () => {
         training.turbo = !training.turbo;
@@ -367,7 +429,7 @@ function countWeights(net) {
 }
 
 function refreshPanel() {
-    document.getElementById("ai-new-network").textContent = "Nova rede aleatória (" + countWeights(network) + " pesos)";
+    document.getElementById("ai-new-network").textContent = "Nova rede (" + countWeights(network) + " pesos)";
     document.querySelectorAll("#ai-panel [data-mode]").forEach(button => {
         button.classList.toggle("active", button.dataset.mode === brainMode);
     });
@@ -406,7 +468,17 @@ function refreshTraining() {
     turbo.textContent = training.turbo ? "Turbo: ligado" : "Turbo: desligado";
     turbo.classList.toggle("active", training.turbo);
     turbo.setAttribute("aria-pressed", String(training.turbo));
-    document.getElementById("ai-speed").disabled = training.turbo;   // no turbo, a velocidade é a máxima possível
+    document.getElementById("ai-speed").disabled = training.turbo || training.parallel;   // no turbo, a velocidade é a máxima possível
+
+    // o modo paralelo só troca com o treino parado (trocar no meio mudaria quem avalia as naves)
+    const parallelBox = document.getElementById("ai-parallel");
+    parallelBox.disabled = !parallelSupported() || training.active;
+    turbo.disabled = training.parallel;
+    document.getElementById("ai-parallel-note").textContent = !parallelSupported()
+        ? "Este navegador não tem Web Workers: o treino roda em sequência."
+        : training.parallel
+            ? parallelWorkerCount() + " workers, sem desenhar; a tela mostra a melhor nave. Turbo e velocidade não valem."
+            : "Em sequência: uma nave por vez, na tela (use o turbo para acelerar).";
 
     const best = training.bestEver;
     let bestText = "Nenhuma geração completa ainda.";

@@ -159,7 +159,7 @@ canvas e chama `currentLevel.update(FRAME_MS)` — o mesmo que o `animate()` do 
 | Modo | Quantos frames por quadro da tela | Medido |
 |---|---|---|
 | Velocidade (slider 1–30) | número fixo | no máximo 30 × 60 = 1.800 frames/s |
-| **Turbo** | o máximo que couber em ~75% do intervalo entre quadros, **sem desenhar** os extras | ~18.000 frames/s numa tela de 60 Hz |
+| **Turbo** | o máximo que couber em ~75% do intervalo entre quadros, **sem desenhar** os extras | ~43.000 frames/s numa tela de 60 Hz (ver abaixo) |
 
 Por que o turbo é tão mais rápido: medido no navegador, o jogo roda ~11 mil frames/s desenhando e ~35 mil **sem
 desenhar** — desenhar é o que mais pesa. O turbo:
@@ -179,6 +179,106 @@ desenhar** — desenhar é o que mais pesa. O turbo:
 4. religa o desenho num `finally` — mesmo se der erro, o jogo volta a desenhar.
 
 A tela continua mostrando um frame por quadro (o que o `animate()` desenha), então dá para acompanhar.
+
+## Treino em paralelo (Web Workers)
+
+O turbo já não desenha, mas continua rodando **uma nave por vez numa thread só**. As naves de uma geração, porém, são
+independentes: cada uma joga as 8 fases sozinha, e as notas só se juntam no fim da geração (`endGeneration()`, que
+calcula recordes e notas e cria a próxima geração). Por isso o treino pode avaliar **várias naves ao mesmo tempo**, uma
+em cada Web Worker. É a opção **Treinar em paralelo (workers)** do painel, ligada por padrão.
+
+```mermaid
+flowchart LR
+    P["Página<br/>training-pool.js"] -->|"genoma + configuração"| W1["Worker 1<br/>evaluateGenome()"]
+    P -->|"genoma + configuração"| W2["Worker 2"]
+    P -->|"..."| WN["Worker N"]
+    W1 -->|"notas por fase, mortes, chefe"| P
+    W2 --> P
+    WN --> P
+    P -->|"todas avaliadas"| E["endGeneration()<br/>(training.js, igual a sempre)"]
+```
+
+**Arquivos**
+
+| Arquivo | Papel |
+|---|---|
+| `training-eval.js` | `evaluateGenome(genome, config)`: joga as 8 fases de **uma** nave e devolve `levelScores`, `levelEnds`, `levelBoss` e o uso das teclas. É a mesma conta do laço do treino (`runTrainingFrame` + `finishLevel`), sem estado de população. Carregado na página **e** no worker |
+| `training-worker.js` | o worker: monta um "DOM de mentira" e carrega o `game.js`, `brain-nn.js`, `evolution.js`, `training.js`, `ai.js` e `training-eval.js` com `importScripts` |
+| `training-pool.js` | na página: `EvaluationPool` (fila de naves e N workers), `runParallelTraining()` (o laço de gerações), `cancelParallelTraining()` e `runParallelDisplayFrame()` |
+
+**Como o jogo roda dentro do worker.** O `game.js` foi escrito para uma página: procura canvas, botões e imagens no
+`document`. Um worker não tem `document`, então o `training-worker.js` cria só o que o jogo toca no carregamento: um
+`document.getElementById` que devolve elementos de mentira, uma classe `Image` vazia e um contexto de canvas (um
+`Proxy`) que **aceita qualquer método de desenho e não faz nada**. O jogo, a rede e a IA são os mesmos arquivos da
+página; só o `document` é falso. O `game.js` não foi alterado. No `training.js`, só o fim mudou: dentro do worker ele
+não carrega o treino salvo (`IS_TRAINING_WORKER`).
+
+**O que a página faz.** `runParallelTraining()` manda para o pool o genoma de cada nave ainda não avaliada junto com a
+configuração do painel (neurônios, camadas, peso das teclas, limite para apertar, tempos de recarga dos tiros). Quando
+chega a nota de uma nave, ela é guardada (`individual.evaluated`), `training.index` conta quantas já terminaram e o
+card de geração se atualiza. Quando todas terminam, chama `endGeneration()` e começa a próxima. Na tela, o jogo mostra a
+**melhor nave jogando** (`runParallelDisplayFrame()`): o treino em si acontece nos workers.
+
+**Cada nave começa do zero.** `evaluateGenome` solta todas as teclas no início, para o resultado não depender da nave que jogou antes no mesmo worker. Com `config.enemySeed` (só o [benchmark](14-benchmark.md) usa), a partida sorteia de novo o intervalo de tiro dos inimigos e o item dos power-ups, e restaura os valores do treino no fim.
+
+**Quantos workers.** `núcleos − 1` (um fica livre para a tela), no máximo 8 (`parallelWorkerCount()`).
+
+**Pausar e retomar.** Pausar tira da fila as naves que ainda não começaram; as que já estão num worker terminam e a
+nota delas fica guardada. Ao retomar, só as que faltam são avaliadas. Zerar o treino ou mudar o tamanho da rede
+(neurônios, camadas ou configuração pronta) sobe `training.epoch`, e os resultados das naves que estavam jogando são
+descartados. O modo (paralelo ou em sequência) só muda com o treino parado.
+
+**Inimigos iguais para todos os workers.** O jogo sorteia com `Math.random` no **carregamento**: o intervalo de tiro de
+cada inimigo (`fireInteval`), o de animação (`spriteInterval`) e o item de cada power-up (`randomize`, `powerup`). Esses
+valores ficam guardados na cópia intacta das ondas (`pristineWaves`) e valem para a sessão. Se cada worker sorteasse os
+seus, a nota de uma nave dependeria de qual worker a avaliou (medido: as fases de terreno deram notas diferentes).
+Por isso o worker carrega o jogo com uma **semente fixa** (`WORKER_LOAD_SEED`), e os 8 workers têm exatamente os mesmos
+inimigos. Consequência: no modo paralelo os inimigos são os do worker, que podem diferir dos da página (que sorteou
+os seus ao abrir). O que importa para a comparação é que sejam iguais para todas as naves da geração.
+
+**Conferência.** Mesma nave e mesma semente de `Math.random` dão **o mesmo resultado, bit a bit**, no worker, na página e no laço antigo do treino:
+
+| Comparação | Casos | Resultado |
+|---|---|---|
+| worker × `evaluateGenome` na página (mesmos inimigos) | 6 naves, 2 sementes | idênticos (notas, mortes, chefe, teclas) |
+| mesma nave em dois workers diferentes | 1 | idêntico |
+| `runTrainingFrame` + `finishLevel` (laço antigo) × `evaluateGenome` | 6 naves | idênticos |
+| inimigos sorteados nos 8 workers | 8 | idênticos entre si (diferentes dos da página, até a página copiar os do worker) |
+
+(No laço antigo, o jogo real roda um frame do `animate()` antes de **cada** chamada de `runTrainingFrame()`; o teste
+reproduz isso.)
+
+**Velocidade medida** (rede 1 × 6, população de 90, 12 núcleos lógicos, 8 workers; treino real, só na memória):
+
+| Modo | Frames do jogo por segundo | Uma geração de 90 naves |
+|---|---|---|
+| Turbo, em sequência (60 Hz simulados) | ~43.000 | — |
+| **Paralelo, 8 workers** | **~180.000 a 210.000** | ~12 s |
+
+Cerca de 4,5 vezes mais rápido. Cada worker avalia uma nave em ~70 ms; sem desenho e sem a tela. O ganho vem de usar
+vários núcleos, e por isso depende da máquina: com 2 núcleos há só 1 worker e o ganho é pequeno. Se o navegador não
+tiver `Worker`, ou se algum worker falhar ao subir, o treino volta sozinho ao modo em sequência (uma mensagem aparece
+no painel).
+
+**Limites.** A tela não mostra as naves que estão sendo treinadas, só a melhor jogando. O turbo e a velocidade não valem
+no modo paralelo. O DQN e o modo TensorFlow não usam workers.
+
+### Medição recente (neste notebook)
+
+Medido chamando o `runTrainingFrame()` de verdade, uma vez a cada 16,7 ms (simulando uma tela de 60 Hz), por 8 s, com o
+turbo ligado, rede 1 × 6 e população de 90:
+
+| O que | Resultado |
+|---|---|
+| Frames do jogo por segundo | **~43.000** (719 frames por quadro da tela, ~17 µs por frame) |
+| Mesmo passo (simulação + IA + contagens) sem o laço do treino, por fase | ~100.000 frames/s sem desenhar; ~32.000 desenhando (3× mais lento) |
+| `predict()` da rede, por frame | 0,7 µs (1 × 6), 1,3 µs (4 × 6), 3,0 µs (4 × 16) |
+| `getState()` + `getInputs()` | ~1,1 µs |
+| Desenho do primeiro frame do quadro (`animate()`) | ~31 µs, cerca de 0,3% do orçamento: não vale a pena cortar |
+
+O número do doc (~18.000) era mais antigo e vale só como ordem de grandeza: depende da máquina e do navegador. Para ver
+o seu, deixe o treino em turbo e leia o card **fps** na telemetria. Redes maiores custam pouco por frame (4 × 16 soma
+~25%); o grosso do tempo é a própria simulação do jogo.
 
 **Mantenha a aba visível**: com a aba escondida, o navegador reduz o `requestAnimationFrame` para ~1 por segundo, e
 o treino cai junto.

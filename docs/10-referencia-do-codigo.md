@@ -211,6 +211,37 @@ Detalhes em [13](13-imitacao-tensorflow.md).
 | `deleteSavedTraining()` | `DELETE` no servidor e limpa o `localStorage` |
 | `trainingLoaded` | a promessa do carregamento inicial |
 
+## Treino em paralelo — `training-eval.js`, `training-worker.js`, `training-pool.js`
+
+| Nome | O que faz |
+|---|---|
+| `evaluateGenome(genome, config)` | joga as 8 fases de uma nave e devolve `{ levelScores, levelEnds, levelBoss, actionFrames, actionTotal, frames }` |
+| `currentEvaluationConfig()` | o que a nave precisa para jogar igual (tamanho da rede, peso das teclas, limite, recargas) |
+| `seededRandom(seed)`, `WORKER_LOAD_SEED` | `Math.random` com semente (testes e carregamento do worker) |
+| `enemyRandomnessSignature()`, `applyEnemyRandomness(sig)` | os valores sorteados no carregamento do jogo (para conferir que os workers são iguais) |
+| `EvaluationPool` | fila de naves e N workers: `start()`, `evaluate(genome, config)`, `cancelQueued()`, `stop()` |
+| `getEvaluationPool()`, `parallelWorkerCount()`, `parallelSupported()` | cria o pool (núcleos − 1, no máximo 8) e diz se há `Worker` |
+| `runParallelTraining()`, `startParallelTraining()`, `cancelParallelTraining()` | o laço de gerações em paralelo, iniciar e pausar |
+| `runParallelDisplayFrame()` | na tela: a melhor nave jogando enquanto os workers treinam |
+| `training.parallel`, `training.parallelRunning`, `training.epoch` | modo ligado, laço rodando, contador que invalida resultados antigos |
+
+## Benchmark — `benchmark.js`, `ai-benchmark.js`
+
+| Nome | O que faz |
+|---|---|
+| `modelFromTraining(name)`, `isValidModel(model)`, `expectedGenomeLength(h, l)` | cria um modelo a partir do melhor do treino e confere o tamanho do genoma |
+| `loadModelLibrary()`, `addModelToLibrary()`, `removeModelFromLibrary()`, `exportModelLibrary()`, `importModelLibrary()` | biblioteca de modelos em `localStorage` (`ai-model-library`) |
+| `runBenchmark(models, games, onProgress, shouldStop)` | joga `games` partidas de cada modelo nos workers; devolve `{ summaries, ranking, records, games }` |
+| `benchmarkRecords(gamesByModel)`, `summarizeGames(games, records)`, `rankModels(summaries)` | a régua do teste, as médias e o veredito contra o melhor |
+| `BENCH_SEED_BASE` (1000), `BENCH_DEFAULT_GAMES` (30) | sementes e número padrão de partidas |
+| `rerollEnemyRandomness(seed)` (`training-eval.js`) | sorteia de novo o intervalo de tiro dos inimigos e o item dos power-ups, por partida |
+| `modelFromGenome(name, genome, extra)` | cria um modelo (genoma + configuração do painel) |
+| `trainExperimentRun(preset, generations, seed, onGeneration, shouldStop)` | um treino do zero, isolado do treino ao vivo, nos workers; devolve o melhor genoma |
+| `runExperimentTraining(plan, onProgress, shouldStop)` | todos os treinos do experimento (configurações × treinos); guarda cada modelo na biblioteca |
+| `withPreset(preset, random, fn)` | aplica a configuração e a semente só durante `fn` e restaura tudo |
+| `summarizeByPreset(models, summaries)` | agrupa por configuração; o intervalo vem da variação entre os treinos |
+| `createBenchmark()`, `benchmarkToText(result)` | a janela e a tabela em Markdown |
+
 ## `ai-panel.js` — painel de controle
 
 | Nome | Descrição |

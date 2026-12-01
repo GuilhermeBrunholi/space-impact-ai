@@ -299,6 +299,53 @@ entradas). Conferido: em 200 entradas sorteadas, a rede convertida dá **exatame
 Backup em `training-antes-teto.json` (geração 149). O cérebro TensorFlow passou a usar `INPUT_COUNT` e recusa, com
 aviso, gravações e modelos de 19 entradas.
 
+## Os sensores avisavam, a rede ignorava (diagnóstico)
+
+**Sintoma.** O primeiro experimento ([14](14-benchmark.md#primeiro-experimento-resultado)) mostrou que 5 configurações de
+rede empatam, e que quase todos os modelos ficam parados no canto superior esquerdo segurando cima, esquerda e tiro.
+
+**Hipótese.** "Os sensores não mostram o que a nave precisa para reagir."
+
+**Medição.** 3 modelos (4 × 16, 1 × 6 com população de 90 e 1 × 6 original) jogaram 8 partidas cada (24 partidas,
+106 mortes). Para cada morte, guardei os sensores nos 40 frames anteriores e olhei o valor **10, 20, 30 e 40 frames antes**
+(0,17 a 0,67 s). Uma medição inicial pelo "máximo nos últimos 40 frames" estava errada: no instante da morte o perigo
+iminente é sempre 1, e isso não diz se houve aviso com antecedência.
+
+| Causa da morte | Mortes (parte medida com lead) | O que os sensores mostravam antes |
+|---|---|---|
+| **Tiro** | 7 | o perigo de tiro (entrada 15) já valia **0,5 a 0,76** de 40 a 10 frames antes |
+| **Inimigo** | 16 | o perigo de inimigo (17) subia de 0,24 (40 frames) a 0,52 (10 frames); 4 de 16 sem aviso aos 30 frames |
+| **Terreno** (fases 5 e 6) | 16 | o "terreno à frente" (19, 20) ficava em 0,57 a 0,71 (sem invasão); o **espaço livre** acima/abaixo (9, 10) caía de 0,42 para 0,17: a nave **subia contra o teto** segurando ↑ |
+
+(Das 106 mortes, 45% foram por terreno nas fases 5 e 6.)
+
+**Conclusão.** Na grande maioria das mortes os sensores **já traziam a informação**: o aviso do tiro vinha com 0,3 a
+0,7 s de folga e o espaço livre acima mostrava o teto chegando. O problema principal **não é falta de sensor**: é que
+a evolução se acomodou numa estratégia fixa (cima + esquerda + tiro sempre) que dá ~3,5 de nota e que nenhuma mutação
+pequena melhora. Os sensores só ajudam depois que a rede passar a **usar** o que já vê.
+
+**Possíveis lacunas de sensor** (menores): só o inimigo e o tiro **mais próximos** entram (há ameaças além deles);
+o terreno vertical só aparece como "espaço livre" na faixa da nave; e não há sensor de "por onde fugir" (corredor livre).
+
+## Quebrar a estratégia fixa não bastou
+
+**Hipótese.** Se tirarmos a evolução da estratégia do canto (cima + esquerda + tiro sempre), as redes passam a reagir aos
+sensores e a nota sobe.
+
+**Teste.** Três variantes do treino no experimento ([14](14-benchmark.md#segundo-experimento-quebrar-a-estratégia-fixa)):
+mutação maior, imigrantes aleatórios e penalidade por movimento fixo, cada uma em 2 configurações × 2 treinos × 30 gerações,
+medidas pelo benchmark normal.
+
+**Resultado.** A penalidade de movimento tirou todos os modelos do canto (0 de 4; antes 2 de 4) e quadruplicou a variedade
+de movimento, **mas a nota real não melhorou** e nenhuma variante se separou da base. Sair do canto não era o gargalo.
+
+**Um erro meu, achado no caminho.** O intervalo de confiança dos grupos usava 1,96 (curva normal) com apenas 2 treinos. O
+valor certo é o da distribuição t (12,7 com 2 treinos), e com ele nenhuma diferença do experimento se sustenta. Corrigi
+`tCritical()` no benchmark e refiz as tabelas. **Lição:** com poucas amostras, o intervalo precisa ser largo; e uma comparação
+só vale com treinos suficientes (5 ou mais por variante) para separar diferenças pequenas.
+
+**Decisão.** Nada foi adotado no treino ao vivo. As variantes ficam no experimento como ferramenta.
+
 ---
 
 ## Lições

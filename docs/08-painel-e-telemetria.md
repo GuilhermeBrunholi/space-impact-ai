@@ -65,6 +65,10 @@ e para "Assistir a melhor". O treino ignora essa escolha e sempre passa pelas 8 
 
 ### Rede e parâmetros
 
+**Treinar em paralelo (workers)** (em *Treino · Evolução*, ligada por padrão): avalia várias naves ao mesmo tempo, cada uma num Web Worker, e a tela mostra a melhor nave jogando. A escolha fica salva e só muda com o treino parado; com ela ligada, o turbo e a velocidade ficam desativados. No card de geração, "nave" passa a contar as que já terminaram, e "fase" e "nota atual" aparecem como "-" (não há uma nave atual). Ver [06](06-treino.md#treino-em-paralelo-web-workers).
+
+**Comparar modelos…** (seção *Benchmark · Modelos*): abre a janela do benchmark, que guarda o melhor modelo de cada treino e compara vários jogando as mesmas partidas, com média, intervalo de confiança e veredito. Ver [14](14-benchmark.md).
+
 **Configuração pronta** (seletor + **Aplicar e zerar o treino**): troca camadas escondidas, neurônios, tamanho da
 população e mutação de uma vez e **recomeça o treino do zero**, para comparar o desempenho de redes diferentes de forma
 justa (mesmo número de gerações, mesma mutação). Pede confirmação, porque apaga o treino atual, inclusive o
@@ -97,6 +101,32 @@ Os pesos das teclas são salvos com o treino e, ao carregar, os sliders acompanh
 parâmetros valem só para a sessão.
 
 ## Telemetria
+
+### Leitura, proporção e cards recolhíveis
+
+Os gráficos e cards da telemetria seguem o mesmo estilo do painel (Inter, mesmas cores, bordas e títulos em caixa alta).
+
+- **Texto legível com o zoom da página.** Em notebooks a página inteira fica com zoom de 0,7 a 0,82, e o texto de 12,5 px
+  ficava com ~10 px reais. `updateTelemetryScale()` (`ai-telemetry.js`) lê o zoom do `body` e ajusta as variáveis
+  `--tl-small` (legendas e notas, 12,5 a 14,5 px) e `--tl-num` (números de destaque, 17 a 20 px);
+  `chartFontSize()` (13 a 15 px, Inter 500) é o texto desenhado nos canvases. Os gráficos são redesenhados quando
+  mudam. A 1600×900 o menor texto tem ~11,4 px reais (antes ~10,2); em 1366×768 fica em ~10, o limite desse zoom.
+- **Proporção na coluna dos gráficos:** rede neural e evolução da nota dividem a altura na razão **3 : 2** (antes 5 : 3),
+  com `min-height` de 110 px nos canvases e 360 px na rede. A evolução da nota ganhou altura em todas as janelas; o
+  gráfico das fases ficou ~10% mais baixo em 1366 e 1600 (o card de geração cresceu com a letra maior) e cresceu em
+  1920 e 2560.
+- **Cards recolhíveis**, como as seções do painel: clicar no título (ou Enter e Espaço) esconde o gráfico, com seta ▾/▸
+  e `aria-expanded`. O estado fica em `localStorage["ai-telemetry-folded"]`. Um card recolhido não cresce
+  (`.tl-card.folded`, `flex: none`) e os outros ocupam o espaço dele: recolhendo a rede, a evolução da nota passa de
+  800×268 para 800×713 a 1600×900. O desenho se refaz sozinho ao recolher ou expandir.
+- **Desenho:** margens e eixos medidos com `measureText`, grade tracejada discreta, série principal (melhor nota, loss
+  de treino) mais grossa e com preenchimento em degradê, valor final escrito ao lado do último ponto, barras das fases
+  limitadas a 56 px. Na rede neural as colunas partem do maior rótulo (21 entradas, 6 saídas), a letra segue a altura de
+  cada linha e, abaixo de 10 px, só um rótulo sim e outro não é escrito.
+- **Rótulos curtos** no card de geração (ger., nave, nota, fps, tempo, falta) e no do DQN (epis., decis., ε, memória,
+  loss, recomp., vitórias), com o nome completo no `title` (aparece ao passar o mouse).
+- **Modo DQN:** "Recompensa por episódio" (`tl-dqn-returns-card`) subiu para a coluna do jogo, abaixo de "DQN · Treino",
+  e o valor Q das 18 ações ocupa a coluna dos gráficos inteira.
 
 ### Treino · geração em andamento (embaixo do jogo)
 
@@ -186,9 +216,76 @@ A página é montada em três faixas: barra do topo, conteúdo (`#app-body`) e r
 | Largura da janela | Comportamento |
 |---|---|
 | ≥ 1500 px (painel aberto) ou ≥ 1200 px (painel recolhido) | duas colunas de conteúdo: jogo com **560 px** e gráficos com o resto; os gráficos **esticam** para preencher a altura |
-| ≥ 1200 px | a página tem a altura exata da janela; o painel é uma coluna de 300 px; conteúdo e painel **rolam cada um por dentro** |
+| ≥ 1200 px | a página tem a altura exata da janela; o painel tem **340 px**, em uma coluna (abaixo); o conteúdo e o painel rolam por dentro se precisarem |
 | < 1200 px | uma coluna (jogo com até 840 px, gráficos embaixo); o painel volta a **flutuar** à direita e pode ser recolhido |
 | < 760 px | os gráficos ficam um embaixo do outro, e os números do progresso passam de 7 para 4 colunas |
+
+### O painel numa coluna
+
+O painel tem **uma coluna só**, de **340 px** em telas largas (eram 300 px; a fonte nova pede um pouco mais de espaço) e
+280 px quando flutua em telas estreitas. Uma versão em duas colunas de 400 px foi testada e abandonada: cabia sem
+rolagem, mas tirava largura dos gráficos e o texto ficava apertado.
+
+- Os `div.ai-col` do `ai-panel.js` não criam caixa (`display: contents`): só agrupam as seções no código. A ordem
+  vem de `order` nas classes `ai-section-modes`, `ai-s-train`, `ai-s-game`, `ai-s-ship` e `ai-section-network`:
+  Quem controla, Treino, Jogo, Nave da IA, Rede e parâmetros.
+- Os botões de treino ficam empilhados, um por linha, e os títulos de seção cabem em uma linha (`white-space: nowrap`:
+  "TREINO · EVOLUÇÃO", "TREINO · IMITAÇÃO", "TREINO · DQN", "GRAVAÇÃO · VOCÊ"). Rótulos longos foram encurtados
+  ("Neurônios por camada", "Intervalo de tiro", "Nova rede (N pesos)", "TensorFlow (imitação)").
+- O `#ai-preset` tem regra própria (`width: 100%`, `min-width: 0`) e os nomes das configurações prontas são curtos
+  ("1 × 6 (original)", "2 × 6", "4 × 6", "4 × 16", "1 × 6 · pop. 90"); a descrição completa aparece na nota abaixo.
+  Os textos usam singular e plural corretos (`plural()` em `training.js`).
+- **Rolagem:** sem as seções recolhidas, o modo **Rede** passava da altura do painel (1253 contra 996 px de layout a
+  1600×900). Por isso as seções são recolhíveis (abaixo); com o estado inicial, nenhum dos 5 modos rola.
+- `FIT_DESIGN_HEIGHT` (em `fit-screen.js`) é **1100** (era 1130), o que sobe um pouco o zoom da página.
+
+### Seções recolhíveis
+
+Clicar no título de uma seção (ou focar e apertar Enter ou Espaço) esconde o resto dela; a seta ▾/▸ ao lado do título
+mostra o estado. O título é um botão (`role="button"`, `aria-expanded`). Só **Quem controla** fica sempre aberta.
+
+- A escolha fica salva no navegador (`localStorage`, chave `ai-panel-folded`, lista dos títulos recolhidos) e vale
+  nas próximas visitas.
+- Estado inicial: recolhidas **Nave da IA**, **Rede · Teclas** e **Evolução · Mutação** (ajustes finos que quase
+  ninguém mexe); o resto aberto. Com isso o modo Rede cabe sem rolagem em 1600×900.
+- Os controles recolhidos continuam existindo (só ficam com `display: none`), então os valores seguem sendo salvos e
+  atualizados; o treino e os sliders não dependem de a seção estar aberta.
+- A antiga seção **Rede e parâmetros** foi dividida em três para recolher só o que não se usa:
+  **Rede · Tamanho** (configuração pronta, nova rede, neurônios por camada, camadas escondidas),
+  **Rede · Teclas** (limite para apertar e peso de cada tecla) e **Evolução · Mutação** (taxa e força).
+  Os controles descritos na tabela abaixo estão nessas três seções.
+
+Com o painel mais estreito que a versão de duas colunas, os gráficos ficam maiores: a 1600×900 a rede neural mede
+800×444 (com o painel recolhido, chega a ~915 px de largura).
+
+### Fonte
+
+O painel, a telemetria (inclusive o texto desenhado nos canvases) e o rodapé usam **Inter** (400, 500 e 600, do Google
+Fonts, com `system-ui` e `Segoe UI` de reserva), na variável `--ui-font`. As fontes pixeladas anteriores (VT323 e
+Silkscreen) ficavam difíceis de ler em corpo pequeno e continuam só no jogo.
+
+| Elemento | Tamanho |
+|---|---|
+| Corpo do painel e dos cards | 14,5 px |
+| Botões | 14 px |
+| Notas | 13 px |
+| Rótulos pequenos | 12 px |
+| Números de destaque | 19 px (níveis 18 px) |
+| Títulos de seção | 11,5 px, peso 600, caixa alta |
+| Texto dos canvases (`ctx.font`) | 12,5 px |
+
+O espaço vem da coluna dos gráficos, que tinha largura de sobra (os canvases são bem mais largos que altos).
+`FIT_DESIGN_HEIGHT` (em `fit-screen.js`) passou de 1130 para **1100**, o que sobe um pouco o zoom da página.
+Medido (largura × altura visual) em 4 janelas, com o critério de nenhum gráfico ficar abaixo de 85% da área anterior (a rede e a evolução ficaram em 87% a 94%):
+
+| Janela | Rede neural ao vivo | Evolução da nota | Como as fases terminaram |
+|---|---|---|---|
+| 1366×768 | 728×381 → 641×378 | 728×217 → 641×215 | 365×177 → 375×173 |
+| 1600×900 | 853×447 → 750×444 | 853×254 → 750×252 | 428×206 → 440×201 |
+| 1920×1080 | 1023×536 → 901×533 | 1023×305 → 901×303 | 514×249 → 528×246 |
+| 2560×1440 | 1620×752 → 1520×752 | 1620×434 → 1520×434 | 536×564 → 536×581 |
+
+Com o painel recolhido, os gráficos recuperam a largura (a 1600×900, a rede vai de 750 para 915 px).
 
 Detalhes:
 

@@ -143,8 +143,8 @@ function aiLoop() {
     const gameRunning = !isMainScreen && !gameOver && !gamePause && gameSteppedThisTick;
 
     if (brainMode !== "human" && gameRunning) {
-        if (training.active) 
-            runTrainingFrame();
+        if (training.active)
+            training.parallelRunning ? runParallelDisplayFrame() : runTrainingFrame();
         else if (dqn.active)
             runDqnFrame();
         else 

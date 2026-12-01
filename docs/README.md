@@ -40,6 +40,7 @@ python tools/build_docs.py
 | Ver o Claude jogando pelo servidor MCP e o que se aprendeu com isso | [11 — Claude jogando (MCP)](11-claude-jogando-mcp.md) |
 | Saber "como eu mudo X?", ver os parâmetros e as perguntas frequentes | [12 — Receitas e perguntas](12-receitas-e-perguntas.md) |
 | Gravar suas partidas e treinar uma rede que imita você (TensorFlow.js) | [13 — Imitação com TensorFlow](13-imitacao-tensorflow.md) |
+| Comparar modelos e saber qual é o melhor (e se a diferença é real) | [14 — Benchmark](14-benchmark.md) |
 | Relembrar um termo | [Glossário](glossario.md) |
 
 ## Resumo em uma página
@@ -77,6 +78,8 @@ flowchart LR
 | `brain-tf.js` | Rede TensorFlow.js que imita partidas gravadas ([13](13-imitacao-tensorflow.md)) |
 | `evolution.js` | Algoritmo genético: genoma, seleção, cruzamento, mutação, limite e conserto de pesos |
 | `training.js` | Ciclo do treino, nota, turbo, reinício do jogo, salvar/carregar |
+| `benchmark.js`, `experiment.js`, `ai-benchmark.js` | Benchmark: compara modelos jogando as mesmas partidas nos workers; o experimento treina cada configuração do zero e compara ([14](14-benchmark.md)) |
+| `training-eval.js`, `training-worker.js`, `training-pool.js` | Treino em paralelo: avalia várias naves ao mesmo tempo, cada uma num Web Worker ([06](06-treino.md#treino-em-paralelo-web-workers)) |
 | `ai.js` | Sensores (`getState`), atuadores (`act`), o loop da IA e a gravação de partidas |
 | `ai-panel.js` / `ai-panel.css` | Painel de controle à direita e todo o layout da página |
 | `ai-telemetry.js` | Telemetria: progresso da geração, rede ao vivo e gráficos |

@@ -1,5 +1,5 @@
 /* Painel da IA: fica fixo à direita, por cima da página, e pode ser recolhido */
-#ai-panel, #ai-layout {
+#ai-panel, #ai-layout, #ai-bench-dialog {
     --panel-bg: #20262e;
     --panel-line: #3a4552;
     --panel-fg: #e6ece2;
@@ -18,6 +18,7 @@
     --end-boss: #b48ae6;
     --end-shot: #f0c05a;
 }
+:root { --ui-font: Inter, system-ui, "Segoe UI", sans-serif; }
 #ai-panel {
     position: fixed;
     top: 60px;
@@ -29,9 +30,9 @@
     border: 2px solid var(--panel-line);
     border-radius: 8px;
     color: var(--panel-fg);
-    font-family: 'VT323', monospace;
-    font-size: 18px;
-    line-height: 1.15;
+    font-family: var(--ui-font);
+    font-size: 14.5px;
+    line-height: 1.25;
     z-index: 100;
 }
 #ai-panel.collapsed .ai-body { display: none; }
@@ -42,24 +43,24 @@
     align-items: center;
     padding: 6px 10px;
     border-bottom: 2px solid var(--panel-line);
-    font-family: 'Silkscreen', monospace;
-    font-size: 16px;
+    font-family: var(--ui-font); font-weight: 600; text-transform: uppercase;
+    font-size: 13px; letter-spacing: .05em;
     color: var(--lcd);
 }
 .ai-body { display: grid; gap: 8px; padding: 8px 10px; }
 .ai-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }   /* minmax: conteúdo largo (ex.: campo de arquivo) não estica o painel */
 .ai-section h4 {
-    font-family: 'Silkscreen', monospace;
-    font-weight: 400;
-    font-size: 12px;
+    font-family: var(--ui-font); font-weight: 600; text-transform: uppercase;
+    font-weight: 600;
+    font-size: 11.5px;
     letter-spacing: .06em;
     color: var(--panel-muted);
     margin-bottom: 2px;
 }
 
 #ai-panel button {
-    font-family: 'VT323', monospace;
-    font-size: 18px;
+    font-family: var(--ui-font);
+    font-size: 14px;
     color: var(--panel-fg);
     background: transparent;
     border: 1px solid var(--panel-line);
@@ -77,10 +78,10 @@
 /* gravação e treino por imitação */
 .ai-check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .ai-check input { accent-color: var(--lcd); width: 14px; height: 14px; }
-#recordingFiles { font-family: 'VT323', monospace; font-size: 16px; color: var(--panel-muted); max-width: 100%; }
+#recordingFiles { font-family: var(--ui-font); font-size: 13px; color: var(--panel-muted); max-width: 100%; }
 #recordingFiles::file-selector-button {
-    font-family: 'VT323', monospace;
-    font-size: 18px;
+    font-family: var(--ui-font);
+    font-size: 14px;
     color: var(--panel-fg);
     background: transparent;
     border: 1px solid var(--panel-line);
@@ -113,10 +114,26 @@ body.desktop #ai-panel {
 }
 body.desktop #ai-panel.collapsed { width: auto; align-self: flex-start; }
 
+/* Painel numa coluna só, em qualquer largura. Os .ai-col (agrupamento das seções) não criam caixa: as seções empilham
+   direto no .ai-body, na ordem abaixo. No desktop o painel é um pouco mais largo que o antigo (300 px) para a fonte nova
+   respirar; o resto do espaço fica com os gráficos. */
+body.desktop #ai-panel { width: 340px; }
+body.desktop #ai-panel.collapsed { width: auto; }
+.ai-col { display: contents; }
+.ai-col > .ai-section[hidden] { display: none; }
+.ai-section-modes { order: 0; }
+.ai-s-train { order: 1; }
+.ai-s-game { order: 2; }
+.ai-s-ship { order: 3; }
+.ai-section-network { order: 4; }
+.ai-section-keys { order: 5; }
+.ai-section-mutation { order: 6; }
+.ai-s-bench { order: 7; }
+
 .ai-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; text-align: center; }
 .ai-stats div { border: 1px solid var(--panel-line); border-radius: 4px; padding: 2px; }
-.ai-stats span { display: block; font-size: 14px; color: var(--panel-muted); }
-.ai-stats strong { font-weight: 400; font-size: 22px; font-variant-numeric: tabular-nums; }
+.ai-stats span { display: block; font-size: 12px; color: var(--panel-muted); }
+.ai-stats strong { font-weight: 600; font-size: 19px; font-variant-numeric: tabular-nums; }
 
 /* linha: rótulo | barra | valor */
 .ai-row { display: grid; grid-template-columns: 112px 1fr 40px; gap: 6px; align-items: center; }
@@ -129,10 +146,21 @@ body.desktop #ai-panel.collapsed { width: auto; align-self: flex-start; }
 .ai-row.flag .fill { background: var(--lcd); }
 
 .ai-param { display: grid; gap: 2px; }
-.ai-param label { display: flex; justify-content: space-between; }
+.ai-param label { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.ai-param label > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ai-param label > span:last-child { flex: none; font-variant-numeric: tabular-nums; }
+.ai-section h4 { white-space: nowrap; }
+
+/* seções recolhíveis: o título é um botão com uma seta; recolhida, só o título aparece */
+.ai-section:not(.ai-section-modes) > h4 { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 5px; }
+.ai-section:not(.ai-section-modes) > h4::before { content: "▾"; color: var(--lcd-dim); font-size: 12px; width: 10px; }
+.ai-section.folded > h4::before { content: "▸"; }
+.ai-section:not(.ai-section-modes) > h4:hover { color: var(--panel-fg); }
+.ai-section:not(.ai-section-modes) > h4:focus-visible { outline: 2px solid var(--lcd); outline-offset: 2px; border-radius: 2px; }
+.ai-section.folded > :not(h4) { display: none; }
 .ai-param input[type=range] { width: 100%; accent-color: var(--lcd); }
 .ai-param input[type=range]:disabled { opacity: .35; }
-.ai-note { font-size: 15px; color: var(--panel-muted); }
+.ai-note { font-size: 13px; color: var(--panel-muted); }
 
 .ai-train-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 
@@ -164,8 +192,8 @@ body.desktop #ai-panel.collapsed { width: auto; align-self: flex-start; }
     background: #2b2e32;   /* mesma cor da barra do topo */
     border-top: 2px solid #3a4552;
     color: #e6ece2;
-    font-family: 'VT323', monospace;
-    font-size: 18px;
+    font-family: var(--ui-font);
+    font-size: 14.5px;
 }
 /* o style.css do jogo posiciona #info e .toggle-container no meio da tela; no rodapé eles só seguem a linha */
 #game-footer #info {
@@ -181,12 +209,12 @@ body.desktop #ai-panel.collapsed { width: auto; align-self: flex-start; }
     left: auto;
     transform: none;
     margin: 0;
-    font-size: 18px;
-    font-weight: 400;
+    font-size: 14px;
+    font-weight: 500;
 }
 .footer-label {
-    font-family: 'Silkscreen', monospace;
-    font-size: 12px;
+    font-family: var(--ui-font); font-weight: 600; text-transform: uppercase;
+    font-size: 11.5px;
     letter-spacing: .06em;
     color: #8e9aa6;
     text-transform: uppercase;
@@ -216,11 +244,15 @@ body[data-brain="dqn"] .tl-nn-only { display: none !important; }
     #ai-game-column, #ai-side-column { display: flex; flex-direction: column; }
     /* esquerda: jogo, geração em andamento e, esticando no resto, como as fases terminaram; direita: a rede e a evolução da nota */
     #tl-progress { flex: none; }
-    .tl-ends-card, .tl-dqn-left { flex: 1 1 0; }
-    #ai-side-column > .tl-card { flex: 5 1 0; }
-    #ai-side-column > .tl-evo { flex: 3 1 0; }
-    .tl-ends-card, .tl-dqn-left, #ai-side-column .tl-card { display: flex; flex-direction: column; }
-    .tl-ends-card .tl-canvas, #ai-side-column .tl-canvas { flex: 1 1 0; height: auto; min-height: 90px; }
+    .tl-ends-card, .tl-dqn-returns-card { flex: 1 1 0; }
+    .tl-dqn-left { flex: none; }
+    /* rede: um pouco mais alta que a evolução, mas a evolução fica com altura útil; card recolhido não cresce */
+    #ai-side-column > .tl-card { flex: 3 1 0; min-height: 0; }
+    #ai-side-column > .tl-evo { flex: 2 1 0; }
+    .tl-card.folded { flex: none !important; }
+    .tl-ends-card, .tl-dqn-returns-card, #ai-side-column .tl-card { display: flex; flex-direction: column; }
+    .tl-ends-card .tl-canvas, .tl-dqn-returns-card .tl-canvas, #ai-side-column .tl-canvas { flex: 1 1 0; height: auto; min-height: 110px; }
+    #ai-side-column .tl-canvas.tall { min-height: 360px; }   /* 21 entradas: ~17 px por linha no mínimo */
 }
 
 .tl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -234,48 +266,132 @@ body[data-brain="dqn"] .tl-nn-only { display: none !important; }
     border-radius: 8px;
     padding: 8px 10px;
     color: var(--panel-fg);
-    font-family: 'VT323', monospace;
-    font-size: 18px;
-    line-height: 1.15;
+    font-family: var(--ui-font);
+    font-size: 14.5px;
+    line-height: 1.25;
 }
 .tl-card h4 {
-    font-family: 'Silkscreen', monospace;
-    font-weight: 400;
-    font-size: 12px;
-    letter-spacing: .06em;
+    font-family: var(--ui-font);
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: var(--tl-small, 12.5px);
+    letter-spacing: .05em;
     color: var(--panel-muted);
 }
-.tl-note { font-size: 15px; color: var(--panel-muted); }
+/* cards recolhíveis (mesma ideia das seções do painel): o título é o botão, com seta */
+.tl-card > h4 { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-card > h4::before { content: "▾"; color: var(--lcd-dim); font-size: 1em; width: 10px; flex: none; }
+.tl-card.folded > h4::before { content: "▸"; }
+.tl-card > h4:hover { color: var(--panel-fg); }
+.tl-card > h4:focus-visible { outline: 2px solid var(--lcd); outline-offset: 2px; border-radius: 2px; }
+.tl-card.folded > :not(h4) { display: none !important; }
+.tl-note { font-size: var(--tl-small, 12.5px); color: var(--panel-muted); }
 .tl-key { display: inline-block; width: 12px; height: 8px; margin: 0 4px 1px 6px; border-radius: 2px; vertical-align: middle; }
 .tl-key:first-child { margin-left: 0; }
 
 /* o style.css do jogo centraliza todo canvas (left 50% + translate); os gráficos não querem isso */
 .tl-canvas { display: block; position: static; left: auto; transform: none; width: 100%; height: 130px; background: var(--chart-bg); border-radius: 4px; }
-.tl-canvas.tall { height: 440px; }   /* 19 entradas: ~22 px por linha, para os rótulos não se sobreporem */
+.tl-canvas.tall { height: 440px; }   /* 21 entradas: ~21 px por linha, para os rótulos não se sobreporem */
 
 .tl-numbers { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
 .tl-numbers.tl-tf-numbers { grid-template-columns: repeat(3, 1fr); }   /* treino por imitação: epoch, loss, val_loss */
-.tl-numbers div { border: 1px solid var(--panel-line); border-radius: 4px; padding: 2px; }
-.tl-numbers span { display: block; font-size: 14px; color: var(--panel-muted); }
-.tl-numbers strong { font-weight: 400; font-size: 22px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-numbers div { border: 1px solid var(--panel-line); border-radius: 4px; padding: 3px 2px; min-width: 0; overflow: hidden; }
+.tl-numbers span { display: block; font-size: var(--tl-small, 12.5px); color: var(--panel-muted); white-space: nowrap; }
+.tl-numbers strong { font-weight: 600; font-size: var(--tl-num, 17px); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .tl-ships { display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; }
-.tl-ships span { height: 10px; border-radius: 2px; background: var(--chart-bg); border: 1px solid var(--panel-line); }
+.tl-ships span { height: 12px; border-radius: 2px; background: var(--chart-bg); border: 1px solid var(--panel-line); }
 .tl-ships span.done { background: var(--lcd-dim); border-color: var(--lcd-dim); }
 .tl-ships span.current { background: var(--hot); border-color: var(--hot); }
 
 .tl-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .tl-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center; margin-top: 4px; }
 .tl-levels div { border: 1px solid var(--panel-line); border-bottom-width: 4px; border-radius: 4px; padding: 2px 0; }
-.tl-levels span { display: block; font-size: 13px; color: var(--panel-muted); }
-.tl-levels strong { font-weight: 400; font-size: 20px; font-variant-numeric: tabular-nums; }
-.tl-levels small { display: block; font-size: 13px; color: var(--panel-muted); }
+.tl-levels span { display: block; font-size: var(--tl-small, 12.5px); color: var(--panel-muted); }
+.tl-levels strong { font-weight: 600; font-size: calc(var(--tl-num, 17px) * .95); font-variant-numeric: tabular-nums; }
+.tl-levels small { display: block; font-size: var(--tl-small, 12.5px); color: var(--panel-muted); }
 .tl-levels div.current { border-color: var(--hot); }
 .tl-levels div.current strong { color: var(--hot); }
-#tl-actions { display: grid; gap: 3px; margin-top: 4px; }
-#tl-actions .ai-row { grid-template-columns: 90px 1fr 40px; }
+#tl-actions { display: grid; gap: 2px; margin-top: 2px; }
+#tl-actions .ai-row { grid-template-columns: 7.2em 1fr 3em; font-size: var(--tl-small, 12.5px); }
 
 @media (max-width: 760px) {
     .tl-grid, .tl-columns { grid-template-columns: 1fr; }
     .tl-numbers { grid-template-columns: repeat(4, 1fr); }
 }
+
+/* o seletor de configuração pronta tem opções longas: ele encolhe até a coluna em vez de estourá-la */
+#ai-preset { width: 100%; min-width: 0; max-width: 100%; text-overflow: ellipsis; font-family: var(--ui-font); font-size: 13.5px; }
+.ai-param, .ai-body > .ai-section > * { min-width: 0; }
+
+/* colunas estreitas: botões de treino empilhados (um por linha) em vez de lado a lado, para o rótulo não quebrar */
+body.desktop .ai-train-buttons { grid-template-columns: minmax(0, 1fr); }
+body.desktop #ai-panel button { padding: 3px 6px; line-height: 1.2; }
+body.desktop #ai-panel .ai-modes button { padding: 3px 2px; font-size: 13.5px; white-space: nowrap; }
+
+
+/* ── Benchmark: janela com os modelos à esquerda e a tabela à direita ── */
+#ai-bench-dialog {
+    width: min(1100px, 94vw);
+    max-height: 90vh;
+    padding: 12px 14px;
+    background: var(--panel-bg);
+    border: 2px solid var(--panel-line);
+    border-radius: 8px;
+    color: var(--panel-fg);
+    font-family: var(--ui-font);
+    font-size: 14.5px;
+    line-height: 1.25;
+}
+#ai-bench-dialog::backdrop { background: rgba(10, 14, 18, .72); }
+#ai-bench-dialog button, #ai-bench-dialog input[type=number] {
+    font-family: var(--ui-font); font-size: 14px; color: var(--panel-fg);
+    background: transparent; border: 1px solid var(--panel-line); border-radius: 4px; padding: 3px 9px; cursor: pointer;
+}
+#ai-bench-dialog button:hover:not(:disabled) { border-color: var(--lcd); }
+#ai-bench-dialog button:disabled { opacity: .45; cursor: default; }
+#ai-bench-dialog button:focus-visible, #ai-bench-dialog input:focus-visible { outline: 2px solid var(--lcd); outline-offset: 1px; }
+#ai-bench-dialog button.bench-primary { background: var(--lcd); color: #1b2117; border-color: var(--lcd); font-weight: 600; }
+#ai-bench-dialog h3 { font-size: 15px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--lcd); }
+#ai-bench-dialog h4 { font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--panel-muted); margin: 10px 0 4px; }
+.bench-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.bench-note { font-size: 13px; color: var(--panel-muted); margin: 4px 0; }
+.bench-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.bench-side { display: grid; gap: 8px; align-content: start; }
+.bench-side h4 { margin-top: 0; }
+#bench-models { list-style: none; display: grid; gap: 4px; padding: 0; margin: 0; max-height: 260px; overflow-y: auto; }
+#bench-models li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--panel-line); border-radius: 4px; padding: 4px 6px; }
+#bench-models li.bench-empty { display: block; color: var(--panel-muted); font-size: 13px; border-style: dashed; }
+#bench-models label { flex: 1; display: grid; min-width: 0; cursor: pointer; }
+#bench-models label strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#bench-models label small { color: var(--panel-muted); font-size: 12px; }
+#bench-models input { accent-color: var(--lcd); width: 15px; height: 15px; }
+#bench-models .bench-remove { padding: 0 6px; border-color: transparent; color: var(--panel-muted); }
+.bench-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.bench-games { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bench-games input { width: 72px; text-align: right; cursor: text; }
+#bench-progress { width: 100%; height: 10px; accent-color: var(--lcd); }
+.bench-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.bench-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--panel-muted); padding: 3px 6px; border-bottom: 1px solid var(--panel-line); }
+.bench-table td { padding: 4px 6px; border-bottom: 1px solid #2a323c; vertical-align: middle; }
+.bench-table td:not(.bench-name) { white-space: nowrap; }
+.bench-table .bench-name { font-weight: 600; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bench-table .bench-num { text-align: right; white-space: nowrap; }
+.bench-verdict { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 12.5px; border: 1px solid var(--panel-line); }
+.bench-verdict.best { background: var(--lcd); color: #1b2117; border-color: var(--lcd); font-weight: 600; }
+.bench-verdict.tie { color: var(--hot); border-color: var(--hot); }
+.bench-verdict.worse { color: var(--bad); border-color: var(--bad); }
+.bench-levels td.bench-level { text-align: center; padding: 3px 4px; background: linear-gradient(to right, rgba(170, 214, 156, .30) var(--fill), transparent var(--fill)); }
+.bench-levels td.bench-level b { display: block; font-weight: 600; }
+.bench-levels td.bench-level small { display: block; font-size: 11.5px; color: var(--panel-muted); }
+@media (max-width: 800px) { .bench-grid { grid-template-columns: 1fr; } }
+
+/* experimento automático (dentro da janela do benchmark) */
+.bench-experiment { border: 1px solid var(--panel-line); border-radius: 4px; padding: 6px 8px; display: grid; gap: 6px; }
+.bench-experiment > summary { cursor: pointer; font-weight: 600; color: var(--lcd); }
+.bench-experiment[open] > summary { margin-bottom: 4px; }
+#bench-presets { list-style: none; display: grid; gap: 3px; padding: 0; margin: 0; }
+#bench-presets li { display: flex; align-items: center; gap: 8px; }
+#bench-presets label { display: grid; cursor: pointer; }
+#bench-presets label small { color: var(--panel-muted); font-size: 12px; }
+#bench-presets input { accent-color: var(--lcd); width: 15px; height: 15px; }
